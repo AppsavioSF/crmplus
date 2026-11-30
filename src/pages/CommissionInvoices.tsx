@@ -9,6 +9,7 @@
  *  (Mode of Payment, Payment Collected, Payment Pending) follow monday's Commission Invoices board. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import type { Company } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -262,12 +263,7 @@ export default function CommissionInvoices() {
       </GridToolbar>
 
       <ErrorBanner message={error} />
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>Dismiss</button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       <div className="table-wrap">
         <table>

@@ -15,6 +15,7 @@
  *  keep working off the same records. */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BannerToast } from '../components/Toast'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { tripsLinkedToRecords } from '../lib/boards'
@@ -315,12 +316,7 @@ export default function DispatchAndBilling() {
         onChange={(k) => setTab(k as 'table' | 'duplicates')}
       />
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}{' '}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>Dismiss</button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       {(tab === 'table' || tab === 'duplicates') && (<>
       <div className="board-toolbar">

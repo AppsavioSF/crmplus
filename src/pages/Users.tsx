@@ -9,6 +9,7 @@
  * was: `is_admin()`. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { ApiError, adminAction } from '../api/client'
 import { supabase } from '../lib/supabase'
 import { PROFILE_TEMPLATES } from '../api/types'
@@ -101,14 +102,7 @@ export default function Users() {
         </button>
       </header>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       <div className="notice small">
         The starting password is shown here once when you create an account or reset someone's

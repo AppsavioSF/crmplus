@@ -9,6 +9,7 @@
  *      Business Unit (or the existing buyer's own), and a Draft deal is created. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import { LEAD_STATUSES, LEAD_UOMS } from '../api/types'
 import type { Activity, CountRow, Lead, LeadRole, LeadStatus, Station } from '../api/types'
@@ -441,14 +442,7 @@ export default function Leads() {
         </div>
       </header>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       <BoardTabs tabs={[{ key: 'table', label: 'Main table' }, { key: 'quotation', label: 'Lead-Quotation' }]} active={tab} onChange={(k) => { setTab(k as 'table' | 'quotation'); if (k === 'table') void load() }} />
 

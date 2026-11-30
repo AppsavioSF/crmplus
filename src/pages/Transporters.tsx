@@ -8,6 +8,7 @@
  *  account). Only the name is required; GST and PAN are checked when entered. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import type { Station, Transporter } from '../api/types'
 import { VEHICLE_TYPES } from '../api/types'
@@ -360,14 +361,7 @@ export default function Transporters() {
         )}
       </GridToolbar>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       <ListTools
         plural="transporters"

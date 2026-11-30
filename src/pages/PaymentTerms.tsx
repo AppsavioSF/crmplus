@@ -4,6 +4,7 @@
  *  are not shown here.) */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import type { PaymentTerm } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -112,14 +113,7 @@ export default function PaymentTerms() {
           </button>
         )}
       </GridToolbar>
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
       <div className="table-wrap">
         <table>
           <thead>

@@ -13,6 +13,7 @@
  *  "Add and edit buyers", a supplier record needs "Add and edit supplier mills". */
 
 import { Fragment, isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BannerToast } from '../components/Toast'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { BuyerMaster, SupplierMaster } from '../api/types'
@@ -806,14 +807,7 @@ export default function Contacts() {
         )}
       </GridToolbar>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
       {!canCreateAny && (
         <div className="notice small">
           You can see contacts, but adding or editing them needs the “Add and edit buyers” or “Add and edit supplier mills” permission.

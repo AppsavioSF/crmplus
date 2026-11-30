@@ -15,6 +15,7 @@ import { SC_GROUPS, scGroup, scStage, uomLabel, inr } from '../../lib/deals'
 import { formatShortDate } from '../../lib/format'
 import { makeLetters, type LetterKind } from '../../lib/scLetters'
 import { MergeDispatchDialog } from './MergeDispatchDialog'
+import { pushToast } from '../Toast'
 
 type Line = { sc_id: string; count_id: string; quantity: number; uom: string }
 
@@ -41,7 +42,6 @@ export function ScPdfTab({
   const [search, setSearch] = useState('')
   const [showUploaded, setShowUploaded] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [result, setResult] = useState<{ done: string[]; problems: string[]; merge?: boolean } | null>(null)
 
   const docsOf = (id: string, kind: 'buyer' | 'supplier') => (docs.get(id) ?? []).filter((d) => d.kind === kind)
   const uploaded = (x: ScRow) => docsOf(x.id, 'buyer').length > 0 && docsOf(x.id, 'supplier').length > 0
@@ -71,16 +71,22 @@ export function ScPdfTab({
   async function run(kind: LetterKind | 'both', label: string, only?: string[]) {
     const ids = only ?? selection.chosen
     if (!ids.length) return
-    setResult(null)
     setBusy(label)
     const kinds: LetterKind[] = kind === 'both' ? ['buyer', 'supplier'] : [kind]
-    const all = { done: [] as string[], problems: [] as string[] }
+    const all = { done: [] as string[], problems: [] as string[], missing: [] as string[] }
     for (const k of kinds) {
       const r = await makeLetters(k, ids)
-      all.done.push(...r.done); all.problems.push(...r.problems)
+      all.done.push(...r.done); all.problems.push(...r.problems); all.missing.push(...r.missing)
     }
     setBusy(null)
-    setResult(all)
+    // the outcome floats over the screen (toast): what was saved, what was not, and what printed as "-"
+    const missing = [...new Set(all.missing)]
+    const parts = [
+      all.done.length ? `${all.done.length} letter${all.done.length === 1 ? '' : 's'} saved: ${all.done.join('; ')}.` : '',
+      all.problems.length ? `Not made: ${all.problems.join('; ')}.` : '',
+      missing.length ? `Printed as "-" because the record has no value (fill it in Buyers & Suppliers or Business Units, then make the letter again): ${missing.join('; ')}.` : '',
+    ].filter(Boolean)
+    pushToast(all.problems.length ? 'error' : missing.length ? 'warning' : 'success', parts.join(' '))
     if (!only) selection.clear()
     await onDone()
   }
@@ -152,15 +158,6 @@ export function ScPdfTab({
       </div>
 
       {busy && <div className="notice" role="status"><span className="spinner-inline" aria-hidden="true" />{busy}…</div>}
-      {result && (
-        <div className={result.problems.length ? 'alert' : 'notice'} role="status">
-          {result.done.length > 0 && (result.merge
-            ? <div>{result.done[0]}</div>
-            : <div>{result.done.length} letter{result.done.length === 1 ? '' : 's'} saved: {result.done.join('; ')}.</div>)}
-          {result.problems.length > 0 && <div>Not made: {result.problems.join('; ')}.</div>}
-          <button className="btn ghost sm" type="button" onClick={() => setResult(null)}>Dismiss</button>
-        </div>
-      )}
 
       {merging && picked.length > 0 && (
         <MergeDispatchDialog
@@ -169,7 +166,7 @@ export function ScPdfTab({
           buyer={buyerName.get(picked[0]!.buyer_id ?? '') ?? 'the buyer'}
           supplier={supplierName.get(picked[0]!.supplier_id ?? '') ?? 'the supplier'}
           onClose={() => setMerging(false)}
-          onDone={async (text) => { setMerging(false); selection.clear(); setResult({ done: [text], problems: [], merge: true }); await onDone() }}
+          onDone={async (text) => { setMerging(false); selection.clear(); pushToast('success', text); await onDone() }}
         />
       )}
 

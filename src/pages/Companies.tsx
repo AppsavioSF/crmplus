@@ -9,6 +9,7 @@
  * a partial unique index in the database, not just client-side care. */
 
 import { COMPANY_DOC_LIMIT, companyDocStore } from '../components/CompanyDocuments'
+import { BannerToast } from '../components/Toast'
 import { DocumentsModal } from '../components/documents/DocumentsModal'
 import { Drawer } from '../components/Drawer'
 import { RowActionMenu } from '../components/RowActionMenu'
@@ -462,14 +463,7 @@ export default function Companies() {
         )}
       </GridToolbar>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       {!canManage && (
         <div className="notice small">

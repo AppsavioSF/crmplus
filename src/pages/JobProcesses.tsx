@@ -9,6 +9,7 @@
  *  required; GST and PAN are checked when entered. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import type { JobProcess, Station } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -350,14 +351,7 @@ export default function JobProcesses() {
         )}
       </GridToolbar>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       <ListTools
         plural="sizing / delivery addresses"

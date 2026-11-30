@@ -15,6 +15,7 @@
  *  suppliers, transporters and delivery addresses linked to it. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BannerToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import { ZONES } from '../api/types'
 import type { LocationLink, StationMaster } from '../api/types'
@@ -377,14 +378,7 @@ export default function Locations() {
         )}
       </GridToolbar>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       {!canManage && (
         <div className="notice small">

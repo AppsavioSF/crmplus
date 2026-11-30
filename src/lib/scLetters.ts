@@ -22,14 +22,16 @@ const mod = (b: string | null) => (b === 'net' ? 'Net' : 'Ex-Mill')
 export type LetterKind = 'buyer' | 'supplier' | 'group'
 
 /** Makes and saves the letters. Returns one line per confirmation (or group) saying what happened. */
-export async function makeLetters(kind: LetterKind, scIds: string[]): Promise<{ done: string[]; problems: string[] }> {
+export async function makeLetters(kind: LetterKind, scIds: string[]): Promise<{ done: string[]; problems: string[]; missing: string[] }> {
   const done: string[] = []
   const problems: string[] = []
+  /** details a letter printed as '-' because the master record has none ("Buyer X: GST No, Email") */
+  const missing: string[] = []
   const sc = await supabase.from('sales_confirmations').select('*').in('id', scIds)
-  if (sc.error) return { done, problems: [sc.error.message] }
+  if (sc.error) return { done, problems: [sc.error.message], missing }
   const scs = (sc.data ?? []) as Sc[]
   const ids = (k: keyof Sc) => [...new Set(scs.map((x) => x[k]).filter(Boolean) as string[])]
-  const [ln, b, s, co, home, cm, pt, jp] = await Promise.all([
+  const [ln, b, s, co, home, cm, pt, jp, mdc] = await Promise.all([
     supabase.from('sc_lines').select('sc_id,line_no,count_id,quantity,uom,bag_weight,rate,total_weight').in('sc_id', scIds).order('line_no'),
     supabase.from('buyer_master').select('*').in('id', ids('buyer_id')),
     supabase.from('supplier_master').select('*').in('id', ids('supplier_id')),
@@ -38,23 +40,44 @@ export async function makeLetters(kind: LetterKind, scIds: string[]): Promise<{ 
     supabase.from('count_master').select('id,display_name'),
     supabase.from('payment_terms').select('id,name'),
     supabase.from('job_processes').select('*').in('id', ids('job_process_id')),
+    // the party's contacts (Buyers & Suppliers > contacts), used when the record's own contact fields are empty
+    supabase.from('party_md_contacts').select('party_type,party_id,name,mobile,email').in('party_id', [...ids('buyer_id'), ...ids('supplier_id')]).order('created_at'),
   ])
   const byId = (r: { data: unknown }) => new Map(((r.data ?? []) as Row[]).map((x) => [str(x.id), x]))
   const buyers = byId(b); const suppliers = byId(s); const companies = byId(co); const jobs = byId(jp)
   const counts = new Map(((cm.data ?? []) as { id: string; display_name: string }[]).map((x) => [x.id, x.display_name]))
   const terms = new Map(((pt.data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name]))
   const homeCo = ((home.data ?? []) as Row[])[0]
+  const contacts = new Map<string, Row[]>()
+  for (const c of (mdc.data ?? []) as Row[]) { const k = `${str(c.party_type)}|${str(c.party_id)}`; contacts.set(k, [...(contacts.get(k) ?? []), c]) }
+  const first = (...v: unknown[]) => v.map(str).map((t) => t.trim()).find(Boolean) ?? ''
+  /** a party's contact details: its own fields first, then its first contact */
+  const partyInfo = (type: 'buyer' | 'supplier', p: Row): { gst: string; pan: string; contact: string; phone: string; email: string; address: string } => {
+    const c = contacts.get(`${type}|${str(p.id)}`) ?? []
+    return {
+      gst: first(p.gst), pan: first(p.pan),
+      contact: first(p.contact_person, ...c.map((x) => x.name)),
+      phone: first(p.mobile, p.office_phone, p.contact_2_mobile, ...c.map((x) => x.mobile)),
+      email: first(p.email, p.contact_1_email, p.contact_2_email, ...c.map((x) => x.email)),
+      address: first(p.address, p.mill_address),
+    }
+  }
+  const note = (who: string, info: Record<string, string>, fields: [string, string][]) => {
+    const gaps = fields.filter(([k]) => !info[k]).map(([, label]) => label)
+    if (gaps.length) missing.push(`${who}: ${gaps.join(', ')}`)
+  }
   const lines = new Map<string, Line[]>()
   for (const l of (ln.data ?? []) as Line[]) lines.set(l.sc_id, [...(lines.get(l.sc_id) ?? []), l])
 
   const unitOf = (x: Sc): LetterUnit => {
     const c = (x.company_id && companies.get(x.company_id)) || homeCo || {}
+    note(`Business Unit ${str(c.name)}`, { gstin: first(c.tax_id), address: /replace with the real/i.test(str(c.address)) ? '' : first(c.address) }, [['gstin', 'GSTIN'], ['address', 'real address']])
     return {
       name: str(c.name) || 'Business Unit',
       address: str(c.address) || null,
       gstin: str(c.tax_id) || null,
       pan: str(c.pan_number) || null,
-      phone: str(c.phone_1) || str(c.mobile) || null,
+      phone: first(c.phone_1, c.mobile, c.phone_2, ...(Array.isArray(c.phone_numbers) ? c.phone_numbers : [])) || null,
       email: str(c.email) || null,
     }
   }
@@ -82,14 +105,16 @@ export async function makeLetters(kind: LetterKind, scIds: string[]): Promise<{ 
       { h: 'Delivery', w: 30 }, { h: 'Remarks', w: 24 },
     ]
     const mill = su ? [str(su.name), unitName(x.supplier_company_id) || str(su.mill_address) || str(su.address), su.gst ? `GST: ${str(su.gst)}` : ''].filter(Boolean).join('\n') : '-'
+    const bi = partyInfo('buyer', bu)
+    note(`Buyer ${str(bu.name)}`, bi, [['gst', 'GST No'], ['contact', 'Contact'], ['phone', 'Phone'], ['email', 'Email']])
     return {
       unit: unitOf(x),
       title: 'BUYER SALE CONFIRMATION LETTER',
       partyRole: 'BUYER',
       partyName: str(bu.name),
-      partyLines: [unitName(x.buyer_company_id)].filter(Boolean),
-      partyLeft: [['GST No', str(bu.gst) || '-'], ['Contact', str(bu.contact_person) || '-']],
-      partyRight: [['Phone', str(bu.mobile) || str(bu.office_phone) || '-'], ['Email', str(bu.email) || '-']],
+      partyLines: [unitName(x.buyer_company_id), bi.address].filter(Boolean),
+      partyLeft: [['GST No', bi.gst || '-'], ['Contact', bi.contact || '-']],
+      partyRight: [['Phone', bi.phone || '-'], ['Email', bi.email || '-']],
       cols,
       rows: scLines(x).map((l, i) => [String(i + 1), mill, countText(l), num(l.quantity), uomLabel(l.uom), num(l.bag_weight), num(l.rate), mod(x.price_basis), delivery(x), x.remarks || '-']),
       closing: [['Payment Terms', x.payment_term_id ? terms.get(x.payment_term_id) ?? '-' : '-'], ['Delivery Schedule', x.delivery_schedule || '-']],
@@ -121,14 +146,16 @@ export async function makeLetters(kind: LetterKind, scIds: string[]): Promise<{ 
     if (!su) return 'it has no supplier'
     const rows = supplierRows(list)
     if (!rows.length) return 'it has no counts'
+    const si = partyInfo('supplier', su)
+    note(`Supplier ${str(su.name)}`, si, [['gst', 'GST No'], ['pan', 'PAN No'], ['phone', 'Phone']])
     return {
       unit: unitOf(x),
       title: 'SUPPLIER SALE CONFIRMATION LETTER',
       partyRole: 'SUPPLIER',
       partyName: str(su.name),
-      partyLines: [],
-      partyLeft: [['GST No', str(su.gst) || '-'], ['PAN No', str(su.pan) || '-']],
-      partyRight: [['Phone', str(su.mobile) || str(su.office_phone) || '-']],
+      partyLines: [si.address].filter(Boolean),
+      partyLeft: [['GST No', si.gst || '-'], ['PAN No', si.pan || '-']],
+      partyRight: [['Phone', si.phone || '-'], ['Contact', si.contact || '-']],
       cols: supplierCols,
       rows,
       closing: [],
@@ -175,5 +202,5 @@ export async function makeLetters(kind: LetterKind, scIds: string[]): Promise<{ 
       await save(spec, `Supplier-Confirmation-${sup}-${stamp}.pdf`, 'supplier', list, `Supplier letter (${list.length} confirmation${list.length === 1 ? '' : 's'})`)
     }
   }
-  return { done, problems }
+  return { done, problems, missing: [...new Set(missing)] }
 }

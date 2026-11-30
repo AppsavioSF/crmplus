@@ -11,6 +11,7 @@
  *  lock and the Sales Confirmation can be created. */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BannerToast } from '../components/Toast'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { CountRow, Deal, PaymentTerm } from '../api/types'
@@ -352,12 +353,7 @@ export default function Deals() {
         </div>
       </header>
 
-      {banner && (
-        <div className={banner.kind === 'ok' ? 'notice' : 'alert'} role="status">
-          {banner.text}{' '}
-          <button className="btn ghost sm" type="button" onClick={() => setBanner(null)}>Dismiss</button>
-        </div>
-      )}
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       <BoardTabs tabs={[{ key: 'table', label: 'Main table' }]} active={tab} onChange={() => setTab('table')} />
 
