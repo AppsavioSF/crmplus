@@ -10,6 +10,7 @@ import { errMessage } from '../lib/party'
 import { transportTypeLabel, uomLabel } from '../lib/deals'
 import { useProfileNames } from './PartyExtras'
 import { SubitemDialog, type SubKind } from './SubitemDialog'
+import { ConfirmDialog } from './ConfirmDialog'
 
 const money = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('en-IN', { maximumFractionDigits: 2 }))
 
@@ -18,6 +19,9 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
   const [dsp, setDsp] = useState<OrderDispatch[]>([])
   const [adj, setAdj] = useState<OrderAdjustment[]>([])
   const [err, setErr] = useState<string | null>(null)
+  /** the entry waiting for "Remove this entry?" to be confirmed */
+  const [removing, setRemoving] = useState<{ table: string; id: string; label: string } | null>(null)
+  const [removeBusy, setRemoveBusy] = useState(false)
   const [inv, setInv] = useState<CommissionInvoice | null>(null)
   const [billed, setBilled] = useState<{ party_type: string; invoice_no: string | null }[]>([])
   const isClosed = order.status === 'closed'
@@ -43,9 +47,13 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
     void load()
   }, [load])
 
-  async function remove(table: string, id: string) {
+  async function remove() {
+    if (!removing) return
     setErr(null)
-    const { error } = await supabase.from(table).delete().eq('id', id)
+    setRemoveBusy(true)
+    const { error } = await supabase.from(removing.table).delete().eq('id', removing.id)
+    setRemoveBusy(false)
+    setRemoving(null)
     if (error) setErr(errMessage(error, 'Could not delete'))
     else {
       await load()
@@ -88,8 +96,8 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
 
   // Fully Dispatch is the end of an item: only Return entries can be added or removed after it
   const fully = dispatched > 0 && (dispatched + cancelled >= order.quantity || returned > 0)
-  const del = (table: string, id: string, isReturn = false) =>
-    manage && (!fully || isReturn) ? <button className="btn ghost sm" type="button" onClick={() => void remove(table, id)}>Remove</button> : null
+  const del = (table: string, id: string, label: string, isReturn = false) =>
+    manage && (!fully || isReturn) ? <button className="btn ghost sm" type="button" onClick={() => setRemoving({ table, id, label })}>Remove</button> : null
 
   // a Return makes the item Fully Dispatch, so nothing is left to send after one
   const left = returned > 0 ? 0 : Math.max(order.quantity - dispatched - cancelled, 0)
@@ -127,6 +135,11 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
   return (
     <div className="exec">
       {err && <div className="alert">{err}</div>}
+      {removing && (
+        <ConfirmDialog title="Remove this entry?" confirmLabel="Remove entry" busy={removeBusy} onConfirm={() => void remove()} onClose={() => setRemoving(null)}>
+          <p style={{ margin: 0 }}>{removing.label} will be removed. The item's dispatched, cancelled and returned totals and its status are worked out again.</p>
+        </ConfirmDialog>
+      )}
       {adding && <SubitemDialog order={order} kind={adding} onClose={() => setAdding(null)} onDone={async () => { setAdding(null); await load(); if (onChanged) await onChanged() }} />}
 
       <ExecCard title="Entries" count={entries.length} hint="One row for each partial dispatch, cancel and return of this item.">
@@ -156,7 +169,7 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
                   <div className="exec-facts">
                     {facts.map(([k, v]) => (<div key={k}><span>{k}</span><strong>{v}</strong></div>))}
                   </div>
-                  {del('order_dispatches', x.id)}
+                  {del('order_dispatches', x.id, `${x.dispatch_no} (${money(x.quantity)} ${uomLabel(order.uom)})`)}
                 </details>
               )
             }
@@ -174,7 +187,7 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
                   {x.invoice_date && <div><span>Invoice Date</span><strong>{x.invoice_date}</strong></div>}
                   {x.reason && <div><span>Reason</span><strong>{x.reason}</strong></div>}
                 </div>
-                {del('order_dispatch_adjustments', x.id, x.kind === 'return')}
+                {del('order_dispatch_adjustments', x.id, `${x.kind === 'cancel' ? 'Cancel' : 'Return'} entry ${x.entry_no ?? ''} (${money(x.quantity)} ${uomLabel(order.uom)})`, x.kind === 'return')}
               </details>
             )
           })}

@@ -345,7 +345,7 @@ export default function CommissionInvoices() {
                         ...(canManage ? [{
                           label: 'Cancel invoice', tone: 'danger' as const,
                           onSelect: () => { setCancelErr(null); setReason(''); setCancelling(x) },
-                          disabledReason: x.is_legacy ? 'Old invoices cannot be cancelled here' : x.status === 'cancelled' ? 'Already cancelled' : null,
+                          disabledReason: x.is_legacy ? 'Old invoices cannot be cancelled here' : x.status === 'cancelled' ? 'Already cancelled' : Number(x.paid_amount) > 0 ? 'A payment is recorded against it. Remove the payments first (Open > Payments).' : null,
                         }] : []),
                       ]}
                     />
@@ -422,6 +422,8 @@ function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel
   const [lines, setLines] = useState<CommissionLineRow[] | null>(null)
   const [pays, setPays] = useState<CommissionPaymentRow[] | null>(null)
   const [payErr, setPayErr] = useState<string | null>(null)
+  /** the payment waiting for "Remove this payment?" to be confirmed */
+  const [removingPay, setRemovingPay] = useState<CommissionPaymentRow | null>(null)
   const loadPays = useCallback(async () => {
     const { data } = await supabase.from('commission_invoice_payments').select('*').eq('invoice_id', inv.id).order('paid_on').order('created_at')
     setPays((data ?? []) as CommissionPaymentRow[])
@@ -435,6 +437,7 @@ function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel
   }, [inv.id, loadPays])
   async function removePay(id: string) {
     setPayErr(null)
+    setRemovingPay(null)
     const { error: e } = await supabase.rpc('delete_commission_payment', { p_payment: id })
     if (e) { setPayErr(errMessage(e, 'Could not delete the payment')); return }
     await loadPays()
@@ -518,7 +521,7 @@ function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel
               {pays.map((p) => (
                 <tr key={p.id}>
                   <td className="mono small">{formatDate(p.paid_on)}</td><td>{modeLabel(p.mode)}</td><td className="right mono">{money(p.amount)}</td><td>{p.reference ?? ''}</td><td>{p.note ?? ''}</td>
-                  {canManage && <td><button className="btn ghost sm" type="button" onClick={() => void removePay(p.id)}>Remove</button></td>}
+                  {canManage && <td><button className="btn ghost sm" type="button" onClick={() => setRemovingPay(p)}>Remove</button></td>}
                 </tr>
               ))}
             </tbody>
@@ -526,6 +529,11 @@ function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel
         </div>
       )}
       {pays && pays.length === 0 && <p className="muted small">No payment recorded yet.</p>}
+      {removingPay && (
+        <ConfirmDialog title="Remove this payment?" confirmLabel="Remove payment" onConfirm={() => void removePay(removingPay.id)} onClose={() => setRemovingPay(null)}>
+          <p style={{ margin: 0 }}>The payment of {money(Number(removingPay.amount))} on {removingPay.paid_on} will be removed, and the invoice's collected and pending amounts are worked out again.</p>
+        </ConfirmDialog>
+      )}
     </Modal>
   )
 }

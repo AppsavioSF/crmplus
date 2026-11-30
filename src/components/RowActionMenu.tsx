@@ -57,6 +57,13 @@ export function RowActionMenu({
   useEffect(() => {
     if (!open) return undefined
     const close = () => setOpen(false)
+    // Close on scroll only when the button really moved: a board reloading after an action can fire a scroll
+    // event on its table without moving anything, which used to shut a menu the moment it opened.
+    const at = buttonRef.current?.getBoundingClientRect()
+    const onScroll = () => {
+      const now = buttonRef.current?.getBoundingClientRect()
+      if (!at || !now || Math.abs(now.top - at.top) > 2 || Math.abs(now.left - at.left) > 2) close()
+    }
     function onDown(e: PointerEvent) {
       const target = e.target as Node
       if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return
@@ -69,12 +76,12 @@ export function RowActionMenu({
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     return () => {
       document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
     }
   }, [open])
