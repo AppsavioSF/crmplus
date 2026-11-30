@@ -19,11 +19,9 @@ import { CountLinesEditor, emptyLine, linesPayload, lineProblems, toLineForm, ty
 import type { MirrorParty } from './board/mirrors'
 import { PartyLookup } from './PartyLookup'
 import { ComboInput } from './ComboInput'
-import { getPosition } from './GeoCapture'
 import { Link } from 'react-router-dom'
 import { StatusPill } from './board/Board'
 import { DealDocuments } from './DealDocuments'
-import { DealHistory } from './DealHistory'
 import { useProfileNames } from './PartyExtras'
 import { formatDateTime } from '../lib/format'
 
@@ -120,7 +118,6 @@ export function DealFormModal({
   const [origLines, setOrigLines] = useState<LineForm[]>(() => [emptyLine()])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [locBusy, setLocBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const editable = useMemo(() => deals.filter((d) => !lockedIds.has(d.id)), [deals, lockedIds])
@@ -174,18 +171,6 @@ export function DealFormModal({
   const lineIssues = noCounts ? [] : lineProblems(lines)
   const errors: Record<string, string> = updating && !recordId ? { 'd-record': 'Choose the deal to update.' } : {}
   const visible = submitted ? errors : {}
-
-  async function captureLocation() {
-    setLocBusy(true)
-    setError(null)
-    try {
-      const p = await getPosition()
-      setF((x) => ({ ...x, location_lat: Number(p.lat.toFixed(6)), location_lng: Number(p.lng.toFixed(6)) }))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not get the location.')
-    }
-    setLocBusy(false)
-  }
 
   async function save() {
     setSubmitted(true)
@@ -343,14 +328,12 @@ export function DealFormModal({
                 {suppliers.filter((x) => x.is_active || x.id === f.supplier_id).map((x) => (<option key={x.id} value={x.id}>{x.name}</option>))}
               </select>
             </Field>
-            {(f.buyer_id || f.supplier_id) && (
-              <FullWidth>
-                <div className="lookup-grid" style={{ marginBottom: 0 }}>
-                  {buyers.find((x) => x.id === f.buyer_id) && <PartyLookup title="Buyer" p={buyers.find((x) => x.id === f.buyer_id)!} unit={companies.find((c) => c.id === buyers.find((x) => x.id === f.buyer_id)!.company_id)?.name} />}
-                  {suppliers.find((x) => x.id === f.supplier_id) && <PartyLookup title="Supplier" p={suppliers.find((x) => x.id === f.supplier_id)!} unit={companies.find((c) => c.id === suppliers.find((x) => x.id === f.supplier_id)!.company_id)?.name} />}
-                </div>
-              </FullWidth>
-            )}
+            <FullWidth>
+              <div className="party-cols">
+                <PartyLookup title="Buyer" p={buyers.find((x) => x.id === f.buyer_id)} unit={companies.find((c) => c.id === buyers.find((x) => x.id === f.buyer_id)?.company_id)?.name} />
+                <PartyLookup title="Supplier" p={suppliers.find((x) => x.id === f.supplier_id)} unit={companies.find((c) => c.id === suppliers.find((x) => x.id === f.supplier_id)?.company_id)?.name} />
+              </div>
+            </FullWidth>
           </FormSection>
 
             </>
@@ -398,20 +381,11 @@ export function DealFormModal({
           </FormSection>
 
           <FormSection title="Location" collapsible columns={3}>
-            <div className="fs-span-2">
+            <FullWidth>
               <Field id="d-loc" label="Location" hideLabel>
                 <input id="d-loc" placeholder="Address or place for this deal" value={f.location_text} onChange={(e) => set('location_text', e.target.value)} />
               </Field>
-            </div>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', minHeight: 42, alignSelf: 'start' }}>
-              <button className="btn sm" type="button" disabled={locBusy} onClick={() => void captureLocation()}>{locBusy ? 'Locating…' : 'Capture my location'}</button>
-              {f.location_lat !== null && f.location_lng !== null && (
-                <>
-                  <a className="small" href={mapsUrl(f.location_lat, f.location_lng)} target="_blank" rel="noopener noreferrer">{f.location_lat.toFixed(5)}, {f.location_lng.toFixed(5)} · Maps</a>
-                  <button className="btn ghost sm" type="button" onClick={() => setF((x) => ({ ...x, location_lat: null, location_lng: null }))}>Clear pin</button>
-                </>
-              )}
-            </div>
+            </FullWidth>
           </FormSection>
 
           <FormSection title="Notes" collapsible columns={3}>
@@ -429,9 +403,6 @@ export function DealFormModal({
             <>
               <FormSection title="Documents" collapsible columns={3}>
                 <FullWidth><DealDocuments dealId={dealNow.id} canEdit={!readOnly && canEdit && !approved} /></FullWidth>
-              </FormSection>
-              <FormSection title="History" collapsible columns={3}>
-                <FullWidth><DealHistory dealId={dealNow.id} refreshKey={dealNow.updated_at} /></FullWidth>
               </FormSection>
             </>
           )}

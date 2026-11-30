@@ -77,42 +77,50 @@ export function CountLinesEditor({ lines, onChange, counts, disabled, buyer, sup
   const total = (pick: (f: ReturnType<typeof lineFigures>) => number | null) =>
     figs.some((f) => pick(f) !== null) ? figs.reduce((a, f) => a + (pick(f) ?? 0), 0) : null
   return (
-    <div className="table-wrap lines-wrap">
-      <table className="lines-table">
+    <div className="lines-wrap lines-edit-wrap">
+      <table className="lines-table lines-edit">
+        <colgroup>
+          <col className="c-no" /><col className="c-count" /><col className="c-num" /><col className="c-unit" /><col className="c-bag" />
+          <col className="c-num" /><col className="c-comm" /><col className="c-comm" />{!disabled && <col className="c-act" />}
+        </colgroup>
         <thead>
           <tr>
-            <th>#</th><th>Count</th><th className="right">Quantity</th><th>Unit</th><th className="right">Bag Weight (kg){weightRequired ? ' *' : ''}</th>
-            <th className="right">Final Rate (₹/kg)</th><th className="right">Buyer Commission</th><th className="right">Supplier Commission</th>
-            {!disabled && <th />}
+            <th>#</th><th>Count</th><th>Quantity</th><th>Unit</th>
+            <th title="Bag weight in kg">Bag Wt (kg){weightRequired ? ' *' : ''}</th>
+            <th title="Final rate in ₹ per kg">Rate (₹/kg)</th>
+            <th className="right" title="Buyer commission">Buyer Comm.</th><th className="right" title="Supplier commission">Supplier Comm.</th>
+            {!disabled && <th aria-label="Remove" />}
           </tr>
         </thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={i}>
-              <td className="muted small">{i + 1}</td>
+              <td className="line-no">{i + 1}</td>
               <td>
-                <select aria-label={`Count, row ${i + 1}`} value={l.count_id} disabled={disabled} onChange={(e) => set(i, 'count_id', e.target.value)}>
+                <select className="line-in" aria-label={`Count, row ${i + 1}`} value={l.count_id} disabled={disabled} onChange={(e) => set(i, 'count_id', e.target.value)}>
                   <option value="">Choose…</option>
                   {counts.filter((c) => c.is_active || c.id === l.count_id).map((c) => (<option key={c.id} value={c.id}>{c.display_name}</option>))}
                 </select>
               </td>
-              <td><input aria-label={`Quantity, row ${i + 1}`} className="mono num-in" inputMode="decimal" value={l.quantity} disabled={disabled} onChange={(e) => set(i, 'quantity', e.target.value)} /></td>
+              <td><input aria-label={`Quantity, row ${i + 1}`} className="line-in mono num-in" inputMode="decimal" value={l.quantity} disabled={disabled} onChange={(e) => set(i, 'quantity', e.target.value)} /></td>
               <td>
-                <select aria-label={`Unit, row ${i + 1}`} value={l.uom} disabled={disabled} onChange={(e) => set(i, 'uom', e.target.value)}>
+                <select className="line-in" aria-label={`Unit, row ${i + 1}`} value={l.uom} disabled={disabled} onChange={(e) => set(i, 'uom', e.target.value)}>
                   {UOMS.map((u) => (<option key={u.value} value={u.value}>{u.label}</option>))}
                 </select>
               </td>
               <td>
-                <input aria-label={`Bag weight, row ${i + 1}`} className="mono num-in" inputMode="decimal" value={l.bag_weight} disabled={disabled}
+                <input aria-label={`Bag weight, row ${i + 1}`} className="line-in mono num-in" inputMode="decimal" value={l.bag_weight} disabled={disabled}
                   placeholder={weightRequired ? 'required' : needsUnitWeight(l.uom) ? (l.uom === 'BAGS' ? 'required' : 'kg per unit') : ''} onChange={(e) => set(i, 'bag_weight', e.target.value)} />
               </td>
-              <td><input aria-label={`Final rate, row ${i + 1}`} className="mono num-in" inputMode="decimal" value={l.rate} disabled={disabled} onChange={(e) => set(i, 'rate', e.target.value)} /></td>
-              <td className="right mono small">{inr(figs[i]?.buyer, 0)}</td>
-              <td className="right mono small">{inr(figs[i]?.supplier, 0)}</td>
+              <td><input aria-label={`Final rate, row ${i + 1}`} className="line-in mono num-in" inputMode="decimal" value={l.rate} disabled={disabled} onChange={(e) => set(i, 'rate', e.target.value)} /></td>
+              <td className="right mono line-fig">{inr(figs[i]?.buyer, 0)}</td>
+              <td className="right mono line-fig">{inr(figs[i]?.supplier, 0)}</td>
               {!disabled && (
-                <td>
+                <td className="line-act">
                   {lines.length > 1 && (
-                    <button className="btn ghost sm" type="button" aria-label={`Remove row ${i + 1}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}>Remove</button>
+                    <button className="line-remove" type="button" aria-label={`Remove row ${i + 1}`} title="Remove this count" onClick={() => onChange(lines.filter((_, j) => j !== i))}>
+                      <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+                    </button>
                   )}
                 </td>
               )}
@@ -122,11 +130,14 @@ export function CountLinesEditor({ lines, onChange, counts, disabled, buyer, sup
         {(!disabled || total((f) => f.buyer) !== null || total((f) => f.supplier) !== null) && (
         <tfoot>
           <tr>
-            <td colSpan={6} className="small muted">
-              {!disabled && <button className="btn sm" type="button" onClick={() => onChange([...lines, { ...emptyLine(), uom: lines[lines.length - 1]?.uom ?? 'KG' }])}>+ Add count</button>}
+            <td colSpan={6}>
+              <div className="line-foot">
+                {!disabled && <button className="btn sm" type="button" onClick={() => onChange([...lines, { ...emptyLine(), uom: lines[lines.length - 1]?.uom ?? 'KG' }])}>+ Add count</button>}
+                <span className="line-total-label">Total commission</span>
+              </div>
             </td>
-            <td className="right mono small strong">{inr(total((f) => f.buyer), 0)}</td>
-            <td className="right mono small strong">{inr(total((f) => f.supplier), 0)}</td>
+            <td className="right mono line-total">{inr(total((f) => f.buyer), 0)}</td>
+            <td className="right mono line-total">{inr(total((f) => f.supplier), 0)}</td>
             {!disabled && <td />}
           </tr>
         </tfoot>
@@ -144,13 +155,13 @@ export function CountLinesView({ lines, counts, buyer, supplier }: { lines: Line
   // commission columns only when at least one row has an amount: all dashes tell nothing
   const showComm = figs.some((f) => f?.buyer || f?.supplier)
   return (
-    <div className="table-wrap lines-wrap">
+    <div className="lines-wrap lines-edit-wrap">
       <table className="lines-table lines-view">
         <thead>
           <tr>
-            <th>#</th><th>Count</th><th className="right">Quantity</th><th>Unit</th><th className="right">Bag Weight (kg)</th>
-            <th className="right">Final Rate (₹/kg)</th>
-            {showComm && <><th className="right">Buyer Commission</th><th className="right">Supplier Commission</th></>}
+            <th>#</th><th>Count</th><th>Quantity</th><th>Unit</th><th>Bag Wt (kg)</th>
+            <th>Rate (₹/kg)</th>
+            {showComm && <><th className="right">Buyer Comm.</th><th className="right">Supplier Comm.</th></>}
           </tr>
         </thead>
         <tbody>
@@ -158,10 +169,10 @@ export function CountLinesView({ lines, counts, buyer, supplier }: { lines: Line
             <tr key={i}>
               <td className="muted small">{i + 1}</td>
               <td>{counts.find((c) => c.id === l.count_id)?.display_name ?? '—'}</td>
-              <td className="right mono">{l.quantity || '—'}</td>
+              <td className="mono">{l.quantity || '—'}</td>
               <td>{uomLabel(l.uom)}</td>
-              <td className="right mono">{l.bag_weight || '—'}</td>
-              <td className="right mono">{l.rate ? rateText(numOrNull(l.rate)) : '—'}</td>
+              <td className="mono">{l.bag_weight || '—'}</td>
+              <td className="mono">{l.rate ? rateText(numOrNull(l.rate)) : '—'}</td>
               {showComm && <><td className="right mono small">{inr(figs[i]?.buyer, 0)}</td><td className="right mono small">{inr(figs[i]?.supplier, 0)}</td></>}
             </tr>
           ))}

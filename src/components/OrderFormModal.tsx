@@ -337,7 +337,7 @@ export function OrderFormModal({
           <fieldset className="ro-fieldset" disabled={readOnly || fdLocked}>
           {!updating && (
             <FormSection title="Sales Confirmation Details" collapsible columns={3}>
-              <div className="fs-span-2">
+              <FullWidth>
                 <Field id="o-sc" label="Sales Confirmation" required>
                   <select id="o-sc" value={pick} onChange={(e) => setPick(e.target.value)}>
                     <option value="">--None--</option>
@@ -346,7 +346,7 @@ export function OrderFormModal({
                     ))}
                   </select>
                 </Field>
-              </div>
+              </FullWidth>
               <FullWidth>
                 <p className="muted small" style={{ marginTop: 0 }}>
                   {open.length === 0
@@ -473,9 +473,9 @@ export function OrderFormModal({
 
           {updating && (
             <FormSection title="Remarks" collapsible columns={3}>
-              <div className="fs-span-2">
+              <FullWidth>
                 <Field id="o-instr" label="Remark 1"><textarea id="o-instr" rows={2} placeholder="Enter Remark 1" value={f.special_instructions} onChange={(e) => set('special_instructions', e.target.value)} /></Field>
-              </div>
+              </FullWidth>
             </FormSection>
           )}
 

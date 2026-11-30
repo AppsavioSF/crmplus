@@ -18,13 +18,14 @@ export function FormSection({
   count?: number
   /** An arrow on the header folds the card away, as on monday's creation forms. */
   collapsible?: boolean
-  /** Fields per row. 3 also tightens the spacing (the Pharma ERP form density). */
-  columns?: 2 | 3
+  /** Fields per row. 3 also tightens the spacing (the Pharma ERP form density); "pair" keeps that spacing with two
+   *  equal columns, for a card of four fields (Counts, UOM / Quantity, Rate). */
+  columns?: 2 | 3 | 'pair'
   children: ReactNode
 }) {
   const [open, setOpen] = useState(true)
   return (
-    <section className={`fs-card${columns === 3 ? ' cols-3' : ''}`} aria-label={title}>
+    <section className={`fs-card${columns === 3 ? ' cols-3' : columns === 'pair' ? ' cols-3 pair' : ''}`} aria-label={title}>
       <header className="fs-head">
         <div>
           <h3>{title}</h3>

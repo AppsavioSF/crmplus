@@ -305,15 +305,13 @@ export function LeadFormModal({
           )}
         </FormSection>
 
-        <FormSection title="Product Details" collapsible columns={3}>
-          <div className="fs-span-2">
-            <Field id="l-count" label="Counts">
-              <select id="l-count" value={form.count_id} onChange={(e) => set('count_id', e.target.value)}>
-                <option value="">--None--</option>
-                {counts.filter((c) => c.is_active || c.id === form.count_id).map((c) => (<option key={c.id} value={c.id}>{c.display_name}</option>))}
-              </select>
-            </Field>
-          </div>
+        <FormSection title="Product Details" collapsible columns="pair">
+          <Field id="l-count" label="Counts">
+            <select id="l-count" value={form.count_id} onChange={(e) => set('count_id', e.target.value)}>
+              <option value="">--None--</option>
+              {counts.filter((c) => c.is_active || c.id === form.count_id).map((c) => (<option key={c.id} value={c.id}>{c.display_name}</option>))}
+            </select>
+          </Field>
           <Field id="l-uom" label="UOM">
             <select id="l-uom" value={form.uom} onChange={(e) => set('uom', e.target.value)}>
               <option value="">--None--</option>
@@ -360,7 +358,7 @@ export function LeadFormModal({
           )}
         </FormSection>
 
-        <FormSection title="Party Details" collapsible columns={3}>
+        <FormSection title="Party Details" collapsible columns="pair">
           <Field id="l-role" label="Party role">
             <input id="l-role" readOnly value="Buyer" title="A lead is always a buyer." />
           </Field>

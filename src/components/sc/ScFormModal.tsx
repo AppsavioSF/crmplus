@@ -337,11 +337,14 @@ export function ScFormModal({
   const complete = current?.status === 'confirmed'
   const { dealNo, dealDiff } = useDealDiff(current)
   const editBlock = !canManage ? 'You need the “Create, edit and send sales confirmations” permission.' : cancelled ? 'A cancelled confirmation cannot be changed.' : items.length > 0 ? 'It is a Dispatch and Billing item now, so it cannot be changed.' : null
-  const buyerParty = buyers.find((x) => x.id === current?.buyer_id)
-  const supplierParty = suppliers.find((x) => x.id === current?.supplier_id)
+  const buyerParty = buyers.find((x) => x.id === (f.buyer_id || current?.buyer_id))
+  const supplierParty = suppliers.find((x) => x.id === (f.supplier_id || current?.supplier_id))
+  // sending uses the saved confirmation's parties, never an unsaved pick
+  const savedBuyer = buyers.find((x) => x.id === current?.buyer_id)
+  const savedSupplier = suppliers.find((x) => x.id === current?.supplier_id)
   const sendNames: Names | null = current ? {
-    supplier: supplierParty?.name ?? '',
-    buyer: buyerParty?.name ?? '',
+    supplier: savedSupplier?.name ?? '',
+    buyer: savedBuyer?.name ?? '',
     supplierCompany: companies.find((x) => x.id === current.supplier_company_id)?.name ?? '',
     buyerCompany: companies.find((x) => x.id === current.buyer_company_id)?.name ?? '',
     count: counts.find((x) => x.id === origLines[0]?.count_id)?.display_name ?? '',
@@ -459,13 +462,13 @@ export function ScFormModal({
                     {partyOptions(suppliers, f.supplier_id)}
                   </select>
                 </Field>
+                <FullWidth>
+                  <div className="party-cols">
+                    <ScParty title="Buyer" p={buyerParty ?? undefined} unit={buyerParty ? companies.find((c) => c.id === (current?.buyer_company_id || buyerParty.company_id)) : undefined} />
+                    <ScParty title="Supplier" p={supplierParty ?? undefined} unit={supplierParty ? companies.find((c) => c.id === (current?.supplier_company_id || supplierParty.company_id)) : undefined} />
+                  </div>
+                </FullWidth>
               </FormSection>
-              {current && (buyerParty || supplierParty) && (
-                <div className="lookup-grid">
-                  {buyerParty && <ScParty title="Buyer" p={buyerParty} unit={companies.find((c) => c.id === (current.buyer_company_id || buyerParty.company_id))} />}
-                  {supplierParty && <ScParty title="Supplier" p={supplierParty} unit={companies.find((c) => c.id === (current.supplier_company_id || supplierParty.company_id))} />}
-                </div>
-              )}
               <FormSection title="Product Configurations" collapsible columns={3}>
                 <FullWidth>
                   <CountLinesEditor weightRequired lines={lines} onChange={setLines} counts={counts} disabled={locked} buyer={buyerTerms} supplier={supplierTerms} />
@@ -541,7 +544,7 @@ export function ScFormModal({
               </FormSection>
 
               {current && !readOnly && complete && canManage && !cancelled && sendNames && (
-                <SendPanel sc={current} names={sendNames} supplier={supplierParty ?? null} buyer={buyerParty ?? null} onSent={(text) => onChanged?.(text, current.id)} />
+                <SendPanel sc={current} names={sendNames} supplier={savedSupplier ?? null} buyer={savedBuyer ?? null} onSent={(text) => onChanged?.(text, current.id)} />
               )}
               {current && <NotificationLog sc={current} canManage={canManage && !readOnly} />}
 

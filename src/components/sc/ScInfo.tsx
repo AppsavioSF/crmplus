@@ -8,16 +8,16 @@ import { PartyCard } from '../PartyLookup'
 import type { Party, ScRow } from './scShared'
 
 /** A party's contact details, as monday's Sales Confirmation board mirrors them from Buyers & Suppliers. */
-export function ScParty({ title, p, unit }: { title: string; p: Party; unit: { phone_1?: string | null; mobile?: string | null } | undefined }) {
-  const unitPhone = unit?.phone_1 || unit?.mobile
+export function ScParty({ title, p, unit }: { title: string; p: Party | undefined; unit: { phone_1?: string | null; mobile?: string | null } | undefined }) {
+  const unitPhone = p ? unit?.phone_1 || unit?.mobile : null
   const names = useProfileNames()
   return (
-    <PartyCard title={title} name={p.name} rows={[
-      ['Messenger', p.messenger_id ? names[p.messenger_id] ?? null : null],
-      ['Office address', p.address],
-      ['Office phone', p.office_phone ? `+91 ${p.office_phone}` : null],
-      ['GST', p.gst ? <span className="mono">{p.gst}</span> : null],
+    <PartyCard title={title} name={p?.name ?? ''} rows={[
+      ['GST', p?.gst ? <span className="mono">{p.gst}</span> : null],
+      ['Office phone', p?.office_phone ? `+91 ${p.office_phone}` : null],
+      ['Messenger', p?.messenger_id ? names[p.messenger_id] ?? null : null],
       ['Business unit phone', unitPhone ? (unitPhone.startsWith('+') ? unitPhone : `+91 ${unitPhone}`) : null],
+      ['Office address', p?.address ?? null, true],
     ]} />
   )
 }
