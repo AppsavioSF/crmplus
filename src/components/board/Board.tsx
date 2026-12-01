@@ -5,6 +5,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useRowCap } from '../../lib/useRowCap'
 
 export interface BoardGroup {
   value: string
@@ -68,6 +69,8 @@ export function Board<T>({
   selection,
   rowOpens = true,
   expandable,
+  flat = false,
+  maxRows,
 }: {
   rows: T[]
   groups: BoardGroup[]
@@ -78,8 +81,8 @@ export function Board<T>({
   viewKey?: string
   onOpen: (row: T) => void
   view: BoardView
-  /** Body of a Kanban card. */
-  card: (row: T) => ReactNode
+  /** Body of a Kanban card (needed only by screens that offer the Kanban view). */
+  card?: (row: T) => ReactNode
   emptyText: string
   selection?: { isSelected: (id: string) => boolean; toggle: (id: string) => void }
   /** false: a click on a table row or a Kanban card does nothing (the Actions menu is the way in; a card's body then holds its own menu). */
@@ -92,8 +95,17 @@ export function Board<T>({
     /** Or child rows in the same table, under the same columns, so they line up and scroll with it (Dispatch and Billing). */
     subRows?: (row: T) => { key: string; cell: (col: BoardColumn<T>) => ReactNode }[]
   }
+  /** One plain table of `rows` with no group headers, for a screen that picks the group
+   *  itself (Leads switches groups with tabs). Off by default. */
+  flat?: boolean
+  /** Flat boards only: show at most this many records, then scroll the table vertically
+   *  inside its own box with the header pinned. No limit when omitted. */
+  maxRows?: number
 }) {
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({})
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Flat boards with maxRows: cap the table at its maxRows-th record (see useRowCap).
+  const scrollHeight = useRowCap(scrollRef, maxRows, flat)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => readCollapsed())
   // the Columns button sits at the end of the page's toolbar row (an empty .board-cols-slot the page renders there)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -160,10 +172,10 @@ export function Board<T>({
                   list.map((row) => (
                     rowOpens ? (
                       <button key={rowKey(row)} type="button" className="kanban-card" onClick={() => onOpen(row)}>
-                        {card(row)}
+                        {card?.(row)}
                       </button>
                     ) : (
-                      <div key={rowKey(row)} className="kanban-card">{card(row)}</div>
+                      <div key={rowKey(row)} className="kanban-card">{card?.(row)}</div>
                     )
                   ))
                 )}
@@ -188,14 +200,15 @@ export function Board<T>({
         />,
         colsSlot,
       )}
-      {empty}
-      {groups.map((g) => {
-        const list = byGroup.get(g.value) ?? []
+      {!flat && empty}
+      {(flat ? [FLAT_GROUP] : groups).map((g) => {
+        const list = flat ? rows : byGroup.get(g.value) ?? []
         if (list.length === 0 && g.optional) return null
-        const closed = !!collapsed[g.value]
+        const closed = !flat && !!collapsed[g.value]
         const hasTotals = columns.some((c) => c.total)
         return (
-          <section key={g.value} className={`bgroup tone-${g.tone}`} aria-label={g.label}>
+          <section key={g.value} className={flat ? 'bgroup board-flat' : `bgroup tone-${g.tone}`} aria-label={flat ? undefined : g.label}>
+            {!flat && (
             <button
               type="button"
               className="bgroup-head"
@@ -208,8 +221,13 @@ export function Board<T>({
               <span className="bgroup-title">{g.label}</span>
               <span className="bgroup-count" title={`${list.length} ${list.length === 1 ? 'item' : 'items'}`}>{list.length}</span>
             </button>
+            )}
             {!closed && (
-              <div className="bgroup-table">
+              <div
+                className={flat && maxRows ? `bgroup-table${scrollHeight ? ' row-cap' : ''}` : 'bgroup-table'}
+                ref={flat ? scrollRef : undefined}
+                style={flat && scrollHeight ? { maxHeight: scrollHeight } : undefined}
+              >
                 <table className="fixed" style={{ minWidth: columns.reduce((n, c) => n + colWidth(c), 0) + (selection ? 40 : 0) + (expandable ? 56 : 0) }}>
                   <colgroup>
                     {selection && <col style={{ width: 40 }} />}
@@ -230,7 +248,7 @@ export function Board<T>({
                   <tbody>
                     {list.length === 0 && (
                       <tr>
-                        <td colSpan={columns.length + (selection ? 1 : 0) + (expandable ? 1 : 0)} className="muted small bgroup-empty">No items in this group</td>
+                        <td colSpan={columns.length + (selection ? 1 : 0) + (expandable ? 1 : 0)} className="muted small bgroup-empty">{flat ? emptyText : 'No items in this group'}</td>
                       </tr>
                     )}
                     {list.map((row) => {
@@ -239,7 +257,7 @@ export function Board<T>({
                       const isOpen = !!openRows[id]
                       return (
                         <Fragment key={id}>
-                        <tr className={rowOpens ? 'clickable' : undefined} onClick={rowOpens ? () => onOpen(row) : undefined}>
+                        <tr data-rec="" className={rowOpens ? 'clickable' : undefined} onClick={rowOpens ? () => onOpen(row) : undefined}>
                           {selection && (
                             <td className="bcell-check" onClick={(e) => e.stopPropagation()}>
                               <input type="checkbox" checked={selection.isSelected(id)} onChange={() => selection.toggle(id)} aria-label="Select row" />
@@ -303,6 +321,9 @@ export function Board<T>({
     </div>
   )
 }
+
+/** The single section a flat board draws: no header, so its label and tone are unused. */
+const FLAT_GROUP: BoardGroup = { value: '__flat', label: '', tone: 'grey' }
 
 function readCollapsed(): Record<string, boolean> {
   try {

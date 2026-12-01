@@ -28,7 +28,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { SubitemDialog, SUB_LABEL, type SubKind } from '../components/SubitemDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { BoardTabs } from '../components/board/BoardTabs'
-import { Board, PersonCell, DownloadIcon, StatusPicker, ViewSwitch, useStoredState, type BoardColumn } from '../components/board/Board'
+import { Board, PersonCell, DownloadIcon, StatusPicker, useStoredState, type BoardColumn } from '../components/board/Board'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { cell } from '../components/board/mirrors'
 import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
@@ -71,11 +72,11 @@ export default function DispatchAndBilling() {
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [tab, setTab] = useState<'table'>('table')
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
   /** items that have a sub-item of this status (Partially Dispatch, Cancel, Return); only those sub-items are listed */
   const [subFilter, setSubFilter] = useState('')
+  /** The status group whose tab is open inside Main table. */
+  const [group, setGroup] = useState<string>(DNB_GROUPS[0]!.value)
   const [ownerFilter, setOwnerFilter] = useStoredState('dnb.owner', '')
-  const [view, setView] = useStoredState<'table' | 'kanban'>('dnb.view', 'table')
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
 
   const [subFor, setSubFor] = useState<{ order: Order; kind: SubKind } | null>(null)
@@ -131,7 +132,7 @@ export default function DispatchAndBilling() {
   useEffect(() => {
     if (openId && rows) {
       const hit = rows.find((x) => x.id === openId)
-      if (hit) setDetails(hit)
+      if (hit) { setTab('table'); setGroup(dnbGroup(hit)); setDetails(hit) }
       setParams({}, { replace: true })
     }
   }, [openId, rows, setParams])
@@ -149,11 +150,10 @@ export default function DispatchAndBilling() {
     for (const list of m.values()) list.sort((x, y) => x.at.localeCompare(y.at))
     return m
   }, [dispatches, adjustments])
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (rows ?? []).filter(
       (x) =>
-        (!statusFilter || dnbGroup(x) === statusFilter) &&
         (!subFilter || (subsByOrder.get(x.id) ?? []).some((e) => e.status === subFilter)) &&
         (!ownerFilter || x.person_id === ownerFilter) &&
         (!q ||
@@ -166,8 +166,34 @@ export default function DispatchAndBilling() {
         (countName.get(x.count_id) ?? '').toLowerCase().includes(q) ||
         (x.vehicle_no ?? '').toLowerCase().includes(q)),
     )
-  }, [rows, search, statusFilter, subFilter, subsByOrder, ownerFilter, scs, buyerName, supplierName, countName])
+  }, [rows, search, subFilter, subsByOrder, ownerFilter, scs, buyerName, supplierName, countName])
   const subsShown = (id: string) => (subsByOrder.get(id) ?? []).filter((e) => !subFilter || e.status === subFilter)
+  const groupCount = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const x of matching) n.set(dnbGroup(x), (n.get(dnbGroup(x)) ?? 0) + 1)
+    return n
+  }, [matching])
+  // Main table: the open status tab.
+  const shown = useMemo(() => matching.filter((x) => dnbGroup(x) === group), [matching, group])
+  const paging = usePaging(shown, [group, ownerFilter, subFilter, search].join('|'))
+  const activeGroup = DNB_GROUPS.find((g) => g.value === group) ?? DNB_GROUPS[0]!
+  const gridFilters: FilterDef[] = [
+    {
+      name: 'sub',
+      label: 'Sub-items',
+      allLabel: 'All sub-items',
+      options: SUBITEM_STATUSES.map((g) => ({ value: g.value, label: `With ${g.label}` })),
+    },
+    {
+      name: 'owner',
+      label: 'Owner',
+      allLabel: 'All owners',
+      options: [
+        ...(me ? [{ value: me.id, label: 'My items' }] : []),
+        ...people.filter((p) => p.id !== me?.id).map((p) => ({ value: p.id, label: p.name })),
+      ],
+    },
+  ]
 
   async function startDispatch(x: Order) {
     setBanner(null)
@@ -304,11 +330,13 @@ export default function DispatchAndBilling() {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Dispatch and Billing</h1>
-          <p className="page-sub">One item per Sales Confirmation. Add the billing and transport, then record each dispatch.</p>
-        </div>
+      <header className="page-head page-head-center">
+        <h1>Dispatch and Billing</h1>
+        {canManage && (
+          <button className="btn primary" type="button" onClick={() => setFormFor('new')}>
+            + New item
+          </button>
+        )}
       </header>
 
       {/* no Duplicate Checks group: a duplicate Invoice No. cannot be saved any more */}
@@ -317,67 +345,57 @@ export default function DispatchAndBilling() {
       <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
       {tab === 'table' && (<>
-      <div className="board-toolbar">
-        <ViewSwitch view={view} onChange={setView} />
-        <input className="toolbar-search" aria-label="Search items" placeholder="Search item, invoice, SC, buyer, supplier, vehicle" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All statuses</option>
-          {DNB_GROUPS.map((g) => (<option key={g.value} value={g.value}>{g.label}</option>))}
-        </select>
-        <select aria-label="Filter by sub-item status" value={subFilter} onChange={(e) => setSubFilter(e.target.value)}>
-          <option value="">All sub-items</option>
-          {SUBITEM_STATUSES.map((g) => (<option key={g.value} value={g.value}>With {g.label}</option>))}
-        </select>
-        <select aria-label="Owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
-          <option value="">All owners</option>
-          {me && <option value={me.id}>My items</option>}
-          {people.filter((p) => p.id !== me?.id).map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-        </select>
-        <button className="btn sm" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-          <DownloadIcon />Export {shown.length === rows.length ? 'all' : `${shown.length} shown`}
-        </button>
-        <span className="push" />
-        <div className="board-cols-slot">
-          {canManage && (
-            <button className="btn primary" type="button" onClick={() => setFormFor('new')}>
-              + New item
-            </button>
-          )}
-        </div>
-      </div>
-
-      <Board
-        rows={shown}
-        groups={DNB_GROUPS}
-        groupOf={dnbGroup}
-        columns={columns}
-        rowKey={(x) => x.id}
-        viewKey="orders"
-        onOpen={(x) => setDetails(x)}
-        rowOpens={false}
-        expandable={{
-          count: (x) => subsShown(x.id).length,
-          subRows: (x) => subsShown(x.id).map((e) => ({ key: e.id, cell: (col) => subCell(x, e, col.key, { buyer: buyerName.get(x.buyer_id) ?? '—', supplier: supplierName.get(x.supplier_id) ?? '—', count: countName.get(x.count_id) ?? '—', transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '—' : '—', people: personName }) })),
-        }}
-        view={view}
-        emptyText={rows.length === 0 ? 'Nothing yet. An item is made when a Sales Confirmation moves to Send with Delivery Info.' : 'No item matches.'}
-        card={(x) => (
-          <>
-            <span className="kcard-top">
-              <span className="mono small">{x.order_no}</span>
-              <span className="mono small muted">{scs.get(x.sales_confirmation_id) ?? ''}</span>
-              <RowActionMenu label={`Actions for ${x.order_no}`} actions={actionsFor(x)} />
-            </span>
-            <strong className="kcard-title">{buyerName.get(x.buyer_id) ?? '—'}</strong>
-            <span className="small muted">from {supplierName.get(x.supplier_id) ?? '—'}</span>
-            <Progress done={x.dispatched_qty} total={x.quantity} uom={x.uom} />
-            <span className="kcard-foot mono small">
-              <span>{x.invoice_no ?? 'no invoice'}</span>
-              <span>₹{inr(x.total_amount, 0)}</span>
-            </span>
-          </>
-        )}
+      <BoardTabs
+        variant="sub"
+        label="Dispatch status groups"
+        tabs={DNB_GROUPS.map((g) => ({ key: g.value, label: g.label, count: groupCount.get(g.value) ?? 0 }))}
+        active={group}
+        onChange={setGroup}
       />
+
+      <section className="card grid-card" aria-label={activeGroup.label}>
+        <GridToolbar
+          title={activeGroup.label}
+          total={shown.length}
+          singular="item"
+          plural="items"
+          query={search}
+          onQuery={setSearch}
+          searchPlaceholder="Search item, invoice, SC, buyer, supplier, vehicle"
+          filters={gridFilters}
+          values={{ sub: subFilter, owner: ownerFilter }}
+          onFilter={(name, value) => (name === 'sub' ? setSubFilter(value) : setOwnerFilter(value))}
+          onClear={() => { setSubFilter(''); setOwnerFilter('') }}
+        >
+          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
+            <DownloadIcon />Export {shown.length} shown
+          </button>
+          {/* the board puts its Columns button here */}
+          <div className="board-cols-slot" />
+        </GridToolbar>
+
+        <Board
+          key={group}
+          viewKey="orders"
+          flat
+          maxRows={5}
+          rows={paging.visible}
+          groups={DNB_GROUPS}
+          groupOf={dnbGroup}
+          columns={columns}
+          rowKey={(x) => x.id}
+          onOpen={(x) => setDetails(x)}
+          rowOpens={false}
+          expandable={{
+            count: (x) => subsShown(x.id).length,
+            subRows: (x) => subsShown(x.id).map((e) => ({ key: e.id, cell: (col) => subCell(x, e, col.key, { buyer: buyerName.get(x.buyer_id) ?? '—', supplier: supplierName.get(x.supplier_id) ?? '—', count: countName.get(x.count_id) ?? '—', transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '—' : '—', people: personName }) })),
+          }}
+          view="table"
+          emptyText={rows.length === 0 ? 'Nothing yet. An item is made when a Sales Confirmation moves to Send with Delivery Info.' : `No ${activeGroup.label} items match that search or filter.`}
+        />
+
+        <GridPager {...paging.pager} singular="item" plural="items" />
+      </section>
       </>)}
 
       {formFor && (

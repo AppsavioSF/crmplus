@@ -5,11 +5,14 @@
  *  slip number, a photo marks a cheque collected); this screen shows its
  *  refusals as they are. */
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthProvider'
 import { Loading } from '../../components/Loading'
+import { CappedTableWrap } from '../../components/CappedTableWrap'
+import { DeleteConfirmDialog } from '../../components/ConfirmDialog'
 import { GridPager, GridToolbar, usePaging } from '../../components/GridKit'
+import { BoardTabs } from '../../components/board/BoardTabs'
 import { Modal } from '../../components/Modal'
 import { Field } from '../../components/PartyForms'
 import { RowActionMenu, type RowAction } from '../../components/RowActionMenu'
@@ -62,7 +65,8 @@ type Dialog =
 
 const daysBetween = (from: string, to: string) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000))
 
-export function ChequeQueue() {
+/** `createRequest` is bumped by the Tasks page's "+ New cheque" button. */
+export function ChequeQueue({ createRequest = 0 }: { createRequest?: number } = {}) {
   const { me, can } = useAuth()
   const canManage = can('task.manage')
   const canWork = can('task.work')
@@ -103,7 +107,8 @@ export function ChequeQueue() {
     [canManage, canWork, me?.id],
   )
 
-  const shown = useMemo(() => {
+  // Everything but the status; the status subtab narrows it to `shown`.
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (rows ?? [])
       .filter(
@@ -112,12 +117,17 @@ export function ChequeQueue() {
             [c.cheque_no, c.invoice_no, c.bank_name, c.buyer?.name, c.slip_no, c.deposit_bank, c.notes].some((v) =>
               (v ?? '').toLowerCase().includes(q),
             )) &&
-          (!filters.status || c.status === filters.status) &&
           (!filters.by || c.collected_by === filters.by) &&
           (!filters.buyer || c.buyer_id === filters.buyer),
       )
       .sort((a, b) => groupOf(a) - groupOf(b))
-  }, [rows, search, filters])
+  }, [rows, search, filters.by, filters.buyer])
+  const shown = useMemo(() => (filters.status ? matching.filter((c) => c.status === filters.status) : matching), [matching, filters.status])
+  const statusTabs = [
+    { key: 'all', label: 'All', count: matching.length },
+    ...CHEQUE_STATUS_OPTIONS.map((o) => ({ key: o.value as string, label: o.label, count: matching.filter((c) => c.status === o.value).length })),
+  ]
+  const activeStatus = statusTabs.find((t) => t.key === filters.status)
 
   const paging = usePaging(shown, `${search}|${filters.status}|${filters.by}|${filters.buyer}`)
 
@@ -161,7 +171,6 @@ export function ChequeQueue() {
     const buyers = new Map<string, string>()
     for (const c of rows ?? []) if (c.buyer_id && c.buyer) buyers.set(c.buyer_id, c.buyer.name)
     return [
-      { name: 'status', label: 'Status', allLabel: 'All statuses', options: CHEQUE_STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label })) },
       {
         name: 'by',
         label: 'Collected by',
@@ -352,7 +361,16 @@ export function ChequeQueue() {
   const groupCounts = GROUPS.map((_, i) => shown.filter((c) => groupOf(c) === i).length)
 
   return (
-    <section className="md-pane tk-card">
+    <>
+    <BoardTabs
+      variant="sub"
+      label="Cheque statuses"
+      tabs={statusTabs}
+      active={filters.status || 'all'}
+      onChange={(k) => setFilters((prev) => ({ ...prev, status: k === 'all' ? '' : k }))}
+    />
+    <section className="md-pane tk-card" aria-label={activeStatus?.label ?? BOARD?.title ?? 'Cheque Collection'}>
+      <CreateOnRequest request={createRequest} onCreate={() => (canManage || canWork) && setDialog({ kind: 'form', cheque: null })} />
       {dialog?.kind === 'form' && (
         <ChequeForm
           cheque={dialog.cheque}
@@ -374,10 +392,21 @@ export function ChequeQueue() {
           }}
         />
       )}
-      {dialog?.kind === 'confirm' && (
+      {dialog?.kind === 'confirm' && dialog.action === 'delete' && (
+        <DeleteConfirmDialog
+          note={<>Cheque <strong>{dialog.cheque.cheque_no}</strong> · {formatMoney(dialog.cheque.amount)}. Its collection task and any photo stay on the task.</>}
+          onConfirm={() => {
+            const d = dialog
+            setDialog(null)
+            void remove(d.cheque)
+          }}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.kind === 'confirm' && dialog.action === 'bounced' && (
         <Modal
           size="sm"
-          title={dialog.action === 'delete' ? 'Delete this cheque?' : 'Mark as bounced?'}
+          title="Mark as bounced?"
           description={`Cheque ${dialog.cheque.cheque_no} · ${formatMoney(dialog.cheque.amount)}`}
           onClose={closeDialog}
           footer={
@@ -391,26 +420,23 @@ export function ChequeQueue() {
                 onClick={() => {
                   const d = dialog
                   setDialog(null)
-                  if (d.action === 'delete') void remove(d.cheque)
-                  else void change(d.cheque, { status: 'bounced' }, `Cheque ${d.cheque.cheque_no} marked bounced.`)
+                  void change(d.cheque, { status: 'bounced' }, `Cheque ${d.cheque.cheque_no} marked bounced.`)
                 }}
               >
-                {dialog.action === 'delete' ? 'Delete cheque' : 'Mark bounced'}
+                Mark bounced
               </button>
             </>
           }
         >
           <p style={{ margin: 0, fontSize: 14 }}>
-            {dialog.action === 'delete'
-              ? 'The cheque record is removed. Its collection task and any photo stay on the task.'
-              : 'Use this when the bank returned the cheque. It cannot be set back to deposited from here.'}
+            Use this when the bank returned the cheque. It cannot be set back to deposited from here.
           </p>
         </Modal>
       )}
 
       <GridToolbar
-        title={BOARD?.title ?? 'Cheque Collection'}
-        subtitle={BOARD ? `${BOARD.purpose} ${subtitle}.` : subtitle}
+        title={activeStatus?.label ?? BOARD?.title ?? 'Cheque Collection'}
+        subtitle={subtitle}
         total={shown.length}
         singular="cheque"
         plural="cheques"
@@ -418,18 +444,13 @@ export function ChequeQueue() {
         onQuery={setSearch}
         searchPlaceholder="Search cheque no, bank, buyer or slip"
         filters={filterDefs}
-        values={filters}
+        values={{ by: filters.by ?? '', buyer: filters.buyer ?? '' }}
         onFilter={(name, value) => setFilters((prev) => ({ ...prev, [name]: value }))}
-        onClear={() => setFilters({ status: '', by: '', buyer: '' })}
+        onClear={() => setFilters((prev) => ({ ...prev, by: '', buyer: '' }))}
       >
         <button type="button" className="btn" disabled={shown.length === 0} onClick={exportCSV}>
           Export CSV
         </button>
-        {(canManage || canWork) && (
-          <button type="button" className="btn primary" onClick={() => setDialog({ kind: 'form', cheque: null })}>
-            New cheque
-          </button>
-        )}
       </GridToolbar>
 
       {loadError && (
@@ -442,7 +463,7 @@ export function ChequeQueue() {
         <Loading label="Loading cheques" />
       ) : (
         <>
-          <div className="table-wrap">
+          <CappedTableWrap>
             <table>
               <thead>
                 <tr>
@@ -483,12 +504,13 @@ export function ChequeQueue() {
                 )}
               </tbody>
             </table>
-          </div>
+          </CappedTableWrap>
           <GridPager {...paging.pager} singular="cheque" plural="cheques" />
         </>
       )}
       {rows && <ChequeReport rows={shown} names={names} />}
     </section>
+    </>
   )
 }
 
@@ -545,4 +567,16 @@ function DepositDialog({
       </Field>
     </Modal>
   )
+}
+
+/** Calls onCreate each time `request` changes after mount (the Tasks page's "+ New" button),
+ *  never for the value it already had when the queue mounted. */
+function CreateOnRequest({ request, onCreate }: { request: number; onCreate: () => void }) {
+  const seen = useRef(request)
+  useEffect(() => {
+    if (request === seen.current) return
+    seen.current = request
+    onCreate()
+  }, [request, onCreate])
+  return null
 }

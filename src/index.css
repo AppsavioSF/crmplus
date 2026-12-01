@@ -255,7 +255,10 @@ select { width: auto; }
   min-height: 0;
   overflow: auto;
 }
-.rail-brand { padding: 14px 16px; border-bottom: 1px solid var(--border); min-height: 57px; display: flex; align-items: center; }
+.rail-brand { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 57px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border); }
+.rail-brand .brand { flex: 1; min-width: 0; }
+.rail-brand .brand-text { min-width: 0; }
+.rail-brand .brand-text strong, .rail-brand .brand-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { padding: 8px 8px 16px; display: flex; flex-direction: column; gap: 1px; }
 .nav-section { display: flex; flex-direction: column; gap: 1px; }
 .nav-heading {
@@ -279,14 +282,18 @@ select { width: auto; }
 .chev.closed { transform: rotate(-90deg); }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 560px) minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   padding: 10px clamp(16px, 2.4vw, 28px);
   min-height: 57px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+.topbar-start { display: flex; align-items: center; justify-self: start; }
+.topbar-end { display: flex; align-items: center; gap: 12px; justify-self: end; }
+.topbar > .gsearch { width: 100%; max-width: none; justify-self: center; }
 .avatar.as-button { border: 0; cursor: pointer; width: 32px; height: 32px; }
 .menu-anchor { position: relative; }
 .pop-menu {
@@ -388,7 +395,7 @@ select { width: auto; }
   .nav-heading { padding: 8px 8px; white-space: nowrap; width: auto; }
   .tag { display: none; }
   .nav-item { white-space: nowrap; }
-  .topbar { padding: 8px 16px; }
+  .topbar { padding: 8px 16px; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; }
   .topbar .btn.primary { display: none; }
 }
 
@@ -397,6 +404,8 @@ select { width: auto; }
 .page-head h1 { font-size: 22px; font-weight: 600; }
 .page-sub { margin: 4px 0 0; font-size: 13px; color: var(--ink-3); max-width: 70ch; }
 .page-head > .btn, .page-head > select { margin-left: auto; }
+/* A heading with no description: the button sits level with the title. */
+.page-head.page-head-center { align-items: center; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .pad { padding: 18px; }
 .card-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
@@ -570,6 +579,33 @@ tr.clickable { cursor: pointer; }
 /* Only a group's table scrolls sideways, never the page: the grid column and each group may shrink
    below the table's width (min-width: 0), and the table scrolls inside its own box. */
 .board-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+/* A flat board inside a card (Leads): the card draws the frame, so the table has no
+   border or group stripe of its own; the header above and the pager below close it. */
+.grid-card { padding: 0; }
+.grid-card > .gk-pager { border-radius: 0 0 var(--radius) var(--radius); }
+.board-flat .bgroup-table { border: 0; border-radius: 0; }
+/* More records than the flat board shows at once (Leads: 5): the table scrolls vertically in
+   its own box, sideways scrolling still works, and the header row stays pinned on top. */
+.row-cap { overflow: auto; overscroll-behavior: contain; }
+.row-cap > table > thead th { position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--border); }
+.row-cap > table > thead th.pin-right, .row-cap > table > thead th.tk-actions, .row-cap > table > thead th.md-actions { z-index: 5; box-shadow: inset 0 -1px 0 var(--border), -1px 0 0 var(--border); }
+/* Leads card header, identical on every group tab: title and count on the left; search then
+   Filter on the right, one row, vertically centred. Drops below the title only on phones. */
+:is(.grid-card, .tk-card) > .gk-head { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 16px; }
+:is(.grid-card, .tk-card) > .gk-head .gk-title { flex: none; display: flex; flex-direction: column; justify-content: center; }
+:is(.grid-card, .tk-card) > .gk-head .gk-title h2, :is(.grid-card, .tk-card) > .gk-head .gk-title p { white-space: nowrap; }
+:is(.grid-card, .tk-card) > .gk-head .gk-controls { flex: 0 1 auto; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; }
+:is(.grid-card, .tk-card) > .gk-head .gk-search { flex: 0 1 20rem; width: 20rem; min-width: 9rem; }
+:is(.grid-card, .tk-card) > .gk-head .gk-filter, :is(.grid-card, .tk-card) > .gk-head .gk-controls .btn, :is(.grid-card, .tk-card) > .gk-head .gk-controls .field-warn { flex: none; white-space: nowrap; }
+:is(.grid-card, .tk-card) > .gk-head .gk-controls .btn { height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) {
+  :is(.grid-card, .tk-card) > .gk-head { flex-wrap: wrap; }
+  :is(.grid-card, .tk-card) > .gk-head .gk-controls { flex: 1 1 100%; flex-wrap: wrap; }
+  :is(.grid-card, .tk-card) > .gk-head .gk-search { flex: 1 1 auto; width: auto; }
+}
+/* Second-level tabs drawn as buttons (BoardTabs variant="sub"), same look as the link tabs. */
+.board-subtabs .sub-tab { background: none; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.board-subtabs .sub-tab.active { border-bottom-color: var(--brand); font-weight: 600; }
 .bgroup { min-width: 0; }
 .bgroup-head {
   display: flex;
@@ -953,6 +989,20 @@ tr.clickable { cursor: pointer; }
 .gk-filter.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .gk-count { background: var(--brand-ink); color: var(--brand); border-radius: 99px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
 .md-pane .gk-controls .btn { height: 36px; padding: 0 14px; font-weight: 600; border-radius: 6px; }
+/* Master Data headers: title and count stacked on the left; search, Filter and the
+   register's own button always on one row on the right (they drop below the title
+   together only on phones). Scoped to .md-page so the Tasks screens keep theirs. */
+.md-page .gk-head { flex-wrap: nowrap; justify-content: space-between; align-items: center; }
+.md-page .gk-title { flex: none; display: flex; flex-direction: column; }
+.md-page .gk-title h2, .md-page .gk-title p { white-space: nowrap; }
+.md-page .gk-controls { flex: 0 1 auto; flex-wrap: nowrap; justify-content: flex-end; }
+.md-page .gk-search { flex: 0 1 20rem; width: 20rem; min-width: 9rem; }
+.md-page .gk-filter, .md-page .gk-controls .btn { flex: none; white-space: nowrap; }
+@media (max-width: 640px) {
+  .md-page .gk-head { flex-wrap: wrap; }
+  .md-page .gk-controls { flex: 1 1 100%; }
+  .md-page .gk-search { flex: 1 1 auto; width: auto; }
+}
 
 .gk-panel { flex: none; border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 14px 20px; }
 .gk-panel[hidden] { display: none; }
@@ -1183,7 +1233,8 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 .summary-card.danger .summary-value { color: var(--crit); }
 
 /* Underline tabs */
-.sub-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+/* No scrolling (it drew a scrollbar and up/down arrows): tabs that do not fit wrap onto another line. */
+.sub-tabs { display: flex; flex-wrap: wrap; gap: 4px; overflow: visible; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
 .sub-tab {
   margin-bottom: -1px;
   padding: 8px 12px;
@@ -1242,6 +1293,9 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 .modal-titles p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); }
 .modal-x { margin: -4px -6px 0 0; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; }
 .modal-x:hover { background: var(--surface-3); color: var(--ink); }
+/* Confirm Delete dialog (DeleteConfirmDialog) */
+.confirm-msg { margin: 0; font-size: 14px; color: var(--ink); }
+.confirm-note { margin: 8px 0 0; }
 .modal-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; }
 .modal-body:has(.fs-card) { background: var(--surface-2); }
 .modal-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--border); background: var(--surface); }
@@ -1456,7 +1510,7 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 .lines-list { display: grid; gap: 2px; }
 
 /* board view tabs (Main table / Creation Form / Duplicate Checks), as on monday.com */
-.board-tabs { display: flex; gap: 2px; margin: 0 0 16px; box-shadow: inset 0 -1px 0 var(--border); overflow-x: auto; overflow-y: hidden; }
+.board-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 16px; box-shadow: inset 0 -1px 0 var(--border); overflow: visible; }
 .board-tab { border: 0; background: none; padding: 9px 14px; font: inherit; font-size: 14px; color: var(--ink-3); cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; }
 .board-tab:hover { color: var(--ink); background: var(--surface-3); }
 .board-tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--brand); }
@@ -1519,6 +1573,21 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 .md-pane tbody tr:hover td.md-sticky { background: var(--surface-2); }
 .md-pane td.md-wrap { white-space: normal; min-width: 14rem; max-width: 22rem; text-align: left; }
 .md-pane td.md-nowrap, .md-pane th { white-space: nowrap; }
+/* Master Data tables: every value on one line, headers and values left-aligned and
+   vertically centred; only long text (.md-wrap: addresses, remarks, linked-record
+   lists) wraps, and addresses get the widest column. The selection checkbox and
+   the Actions menu are centred. Scoped to .md-page so the Tasks tables keep theirs. */
+.md-page .md-pane th, .md-page .md-pane td { white-space: nowrap; text-align: left; vertical-align: middle; }
+.md-page .md-pane th:has(> input[type='checkbox']), .md-page .md-pane td:has(> input[type='checkbox']) { width: 1%; padding-left: 12px; padding-right: 12px; text-align: center; }
+.md-page .md-pane th.md-actions, .md-page .md-pane td.md-actions, .md-page .md-pane td.empty { text-align: center; }
+.md-page .md-pane td.md-wrap { white-space: normal; }
+.md-page .md-pane td.md-address { min-width: 21rem; max-width: 33rem; }
+/* Tasks tables, aligned like Leads and Master Data: values on one line, left-aligned and
+   vertically centred; checkboxes, the Actions menu and the empty row centred. Long text
+   keeps its own clip/wrap classes (tk-clip, td-wrap). */
+.tk-card th, .tk-card td { white-space: nowrap; text-align: left; vertical-align: middle; }
+.tk-card th:has(> input[type='checkbox']), .tk-card td:has(> input[type='checkbox']) { width: 1%; padding-left: 12px; padding-right: 12px; text-align: center; }
+.tk-card th.tk-actions, .tk-card td.tk-actions, .tk-card td.cq-actions-cell, .tk-card td.empty { text-align: center; }
 .drawer-ro { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; flex: 1; }
 .drawer-ro .drawer-actions { display: none; }
 .drawer-ro input:disabled, .drawer-ro select:disabled, .drawer-ro textarea:disabled { color: var(--ink); opacity: 1; background: var(--surface-2); }

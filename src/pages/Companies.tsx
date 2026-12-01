@@ -14,20 +14,18 @@ import { DocumentsModal } from '../components/documents/DocumentsModal'
 import { Drawer } from '../components/Drawer'
 import { RowActionMenu } from '../components/RowActionMenu'
 import { setActive } from '../lib/active'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { Field } from '../components/PartyForms'
 import { ErrorBanner, FormSection, FullWidth } from '../components/FormKit'
 import { PendingDocuments } from '../components/documents/PendingDocuments'
 import { DocumentList, uploadDocuments } from '../components/documents/DocumentList'
 import { PhoneField } from '../components/PhoneField'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { COMPANY_CSV_COLUMNS } from '../api/types'
 import type { Company } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
-import { downloadCSV, parseCSV, toCSV } from '../lib/csv'
 import { formatDateTime } from '../lib/format'
 import { GST_STATES, errMessage, isGst } from '../lib/party'
 import { companyErrors } from '../lib/companyRules'
@@ -130,21 +128,6 @@ async function clearExistingHome(exceptId?: string) {
   if (error) throw error
 }
 
-interface CsvRowResult {
-  row: number
-  name: string
-  status: 'created' | 'error'
-  detail?: string
-}
-
-function parseBool(value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined) return fallback
-  const v = value.trim().toLowerCase()
-  if (['true', '1', 'yes', 'y'].includes(v)) return true
-  if (['false', '0', 'no', 'n', ''].includes(v)) return false
-  return fallback
-}
-
 export default function Companies() {
   const { can, refresh } = useAuth()
   const [companies, setCompanies] = useState<Company[] | null>(null)
@@ -160,9 +143,7 @@ export default function Companies() {
   const [statusFilter, setStatusFilter] = useState('')
   const [delError, setDelError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
-  const [importResults, setImportResults] = useState<CsvRowResult[] | null>(null)
   const [docCounts, setDocCounts] = useState<Map<string, number>>(new Map())
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const canManage = can('settings.manage')
 
@@ -272,115 +253,6 @@ export default function Companies() {
     }
   }
 
-  function exportCSV() {
-    if (!companies) return
-    const rows = selected.size > 0 ? companies.filter((c) => selected.has(c.id)) : companies
-    const csv = toCSV(COMPANY_CSV_COLUMNS, rows)
-    downloadCSV(`companies-${new Date().toISOString().slice(0, 10)}.csv`, csv)
-  }
-
-  async function importCSV(file: File) {
-    setBusy(true)
-    setBanner(null)
-    setImportResults(null)
-    try {
-      const text = await file.text()
-      const parsed = parseCSV(text)
-      if (parsed.length < 2) {
-        setBanner({ kind: 'bad', text: 'That file has no data rows below the header.' })
-        return
-      }
-      const header = (parsed[0] ?? []).map((h) => h.trim().toLowerCase())
-      const dataRows = parsed.slice(1)
-      const results: CsvRowResult[] = []
-      const created: Company[] = []
-      // Sequential, not Promise.all: a row that sets is_home needs the
-      // previous home cleared first, and we want row N+1 to see row N's
-      // write rather than racing it.
-      for (let i = 0; i < dataRows.length; i++) {
-        const cells = dataRows[i]
-        if (!cells || cells.every((c) => c.trim() === '')) continue // skip blank lines
-        const get = (col: string) => {
-          const idx = header.indexOf(col)
-          return idx === -1 ? undefined : cells[idx]
-        }
-        const name = (get('name') ?? '').trim()
-        const rowNum = i + 2 // account for the header row, 1-indexed for humans
-        const text = (col: string) => (get(col) ?? '').trim()
-        const optional = (col: string) => text(col) || null
-        const taxId = text('tax_id').replace(/\s+/g, '').toUpperCase()
-        const pan = text('pan_number').toUpperCase()
-        const gstState = isGst(taxId) ? taxId.slice(0, 2) : ''
-        const stateCode = text('state_code') || gstState
-        const currency = text('currency').toUpperCase() || 'INR'
-        // Rows created earlier in this file count as existing, so duplicates inside the file are caught too.
-        const known = [...(companies ?? []), ...created]
-        const problems = Object.values(
-          companyErrors(
-            {
-              name, email: text('email'), mobile: text('mobile'), phone_1: text('phone_1'), phone_2: text('phone_2'),
-              phone_3: text('phone_3'), address: text('address'), tax_id: taxId, bank_account_1: text('bank_account_1'),
-              pan_number: pan, short_name: text('short_name'), ref_prefix: text('ref_prefix'), currency,
-            },
-            known,
-            null,
-          ),
-        )
-        if (problems.length > 0) {
-          results.push({ row: rowNum, name: name || '(blank)', status: 'error', detail: problems.join(' ') })
-          continue
-        }
-        try {
-          const wantsHome = parseBool(get('is_home'), false)
-          if (wantsHome) await clearExistingHome()
-          const { error } = await supabase.from('companies').insert({
-            name,
-            trade_name: optional('trade_name'),
-            legal_name: optional('legal_name'),
-            short_name: text('short_name'),
-            currency,
-            ref_prefix: text('ref_prefix'),
-            address: optional('address'),
-            phone_1: compactPhone(get('phone_1')) || null,
-            phone_2: compactPhone(get('phone_2')) || null,
-            phone_3: compactPhone(get('phone_3')) || null,
-            mobile: optional('mobile'),
-            fax: optional('fax'),
-            email: optional('email'),
-            tax_id: taxId || null,
-            pan_number: pan || null,
-            state_code: stateCode || null,
-            state: optional('state') ?? (stateCode ? GST_STATES[stateCode] ?? null : null),
-            bank_account_1: optional('bank_account_1'),
-            bank_account_2: optional('bank_account_2'),
-            is_home: wantsHome,
-            is_active: parseBool(get('is_active'), true),
-          })
-          if (error) throw error
-          created.push({ id: `row-${rowNum}`, name, tax_id: taxId || null, pan_number: pan || null, ref_prefix: text('ref_prefix') } as Company)
-          results.push({ row: rowNum, name, status: 'created' })
-        } catch (caught) {
-          results.push({ row: rowNum, name, status: 'error', detail: errMessage(caught, 'Could not create this row') })
-        }
-      }
-      setImportResults(results)
-      const createdCount = results.filter((r) => r.status === 'created').length
-      const failed = results.length - createdCount
-      setBanner({
-        kind: failed === 0 ? 'ok' : 'bad',
-        text: `Imported ${createdCount} of ${results.length} row${results.length === 1 ? '' : 's'}.${
-          failed ? ` ${failed} failed -- see the details below.` : ''
-        }`,
-      })
-      await load()
-      void refresh()
-    } catch (caught) {
-      setBanner({ kind: 'bad', text: errMessage(caught, 'Could not read that file') })
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (!companies) return <Loading label="Loading companies" />
 
   return (
@@ -416,8 +288,8 @@ export default function Companies() {
         />
       )}
       {deleting && (
-        <ConfirmDialog
-          title="Delete business unit"
+        <DeleteConfirmDialog
+          note={<>Business unit: <strong>{deleting.name}</strong>. This can’t be undone.</>}
           busy={busy}
           error={delError}
           onConfirm={() => {
@@ -425,9 +297,7 @@ export default function Companies() {
             void deleteOne(deleting).then(() => setDelError((cur) => { if (!cur) setDeleting(null); return cur }))
           }}
           onClose={() => { setDeleting(null); setDelError(null) }}
-        >
-          Delete <strong>{deleting.name}</strong>? This cannot be undone.
-        </ConfirmDialog>
+        />
       )}
       {docsFor && (
         <DocumentsModal
@@ -467,86 +337,30 @@ export default function Companies() {
 
       {!canManage && (
         <div className="notice small">
-          You can see company records, but adding, editing, deleting or importing them needs the
+          You can see company records, but adding, editing or deleting them needs the
           “Change system settings” permission. An administrator can grant it under Users.
         </div>
       )}
 
-      <div className="page-head" style={{ marginBottom: 12 }}>
-        <div className="drawer-actions" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
-          {canManage && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void importCSV(file)
-                }}
-              />
-              <button
-                className="btn"
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={busy}
-              >
-                Import CSV
-              </button>
-            </>
-          )}
-          <button className="btn" type="button" onClick={exportCSV} disabled={companies.length === 0}>
-            Export {selected.size > 0 ? `${selected.size} selected` : 'all'} as CSV
-          </button>
-          {canManage && selected.size > 0 && (
-            <>
-              {!confirmingBulkDelete ? (
-                <button className="btn danger" type="button" onClick={() => setConfirmingBulkDelete(true)}>
-                  Delete {selected.size} selected
-                </button>
-              ) : (
-                <>
-                  <span className="field-warn">Delete {selected.size} companies? This can't be undone.</span>
-                  <button className="btn danger" type="button" onClick={() => void deleteSelected()} disabled={busy}>
-                    {busy ? 'Deleting…' : 'Yes, delete them'}
-                  </button>
-                  <button className="btn ghost" type="button" onClick={() => setConfirmingBulkDelete(false)} disabled={busy}>
-                    Cancel
-                  </button>
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {importResults && importResults.some((r) => r.status === 'error') && (
-        <div className="card pad" style={{ marginBottom: 16 }}>
-          <h2 className="card-title">Import issues</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>CSV row</th>
-                  <th>Name</th>
-                  <th>Problem</th>
-                </tr>
-              </thead>
-              <tbody>
-                {importResults
-                  .filter((r) => r.status === 'error')
-                  .map((r) => (
-                    <tr key={r.row}>
-                      <td className="mono">{r.row}</td>
-                      <td>{r.name}</td>
-                      <td className="small">{r.detail}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+      {canManage && selected.size > 0 && (
+        <div className="page-head">
+          <div className="drawer-actions">
+            <button className="btn danger" type="button" onClick={() => setConfirmingBulkDelete(true)} disabled={busy}>
+              Delete {selected.size} selected
+            </button>
           </div>
+          {confirmingBulkDelete && (
+            <DeleteConfirmDialog
+              count={selected.size}
+              note={<>{selected.size} business unit{selected.size === 1 ? '' : 's'} selected. This can’t be undone.</>}
+              busy={busy}
+              onConfirm={async () => {
+                await deleteSelected()
+                setConfirmingBulkDelete(false)
+              }}
+              onClose={() => setConfirmingBulkDelete(false)}
+            />
+          )}
         </div>
       )}
 
@@ -555,7 +369,7 @@ export default function Companies() {
           <thead>
             <tr>
               {canManage && (
-                <th style={{ width: 32 }}>
+                <th>
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -571,7 +385,7 @@ export default function Companies() {
               <th>GST Number</th>
               <th>Email</th>
               <th>State</th>
-              <th>Address</th>
+              <th className="left">Address</th>
               <th>Documents</th>
               <th>Fax No.</th>
               <th>Mobile</th>
@@ -599,8 +413,6 @@ export default function Companies() {
                 )}
                 <td className="left md-sticky">
                   <strong>{company.name}</strong>
-                  {company.is_home && <span className="chip brand" style={{ marginLeft: 8 }}>Home</span>}
-                  {!company.is_active && <span className="chip bad" style={{ marginLeft: 8 }}>Inactive</span>}
                 </td>
                 <td className="small">{company.trade_name || '—'}</td>
                 <td className="small">{company.legal_name || '—'}</td>
@@ -608,7 +420,7 @@ export default function Companies() {
                 <td className="mono small">{company.tax_id || '—'}</td>
                 <td className="small">{company.email || '—'}</td>
                 <td className="small">{company.state || '—'}</td>
-                <td className="small md-wrap" style={{ whiteSpace: 'pre-line' }}>{company.address || '—'}</td>
+                <td className="small md-wrap md-address" style={{ whiteSpace: 'pre-line' }}>{company.address || '—'}</td>
                 <td className="mono small">{docCounts.get(company.id) ?? 0}/{COMPANY_DOC_LIMIT}</td>
                 <td className="mono small">{company.fax || '—'}</td>
                 <td className="mono small">{company.mobile || '—'}</td>
@@ -616,8 +428,8 @@ export default function Companies() {
                 <td className="mono small">{formatPhone(company.phone_2) || '—'}</td>
                 <td className="mono small">{formatPhone(company.phone_3) || '—'}</td>
                 <td className="mono small">{company.pan_number || '—'}</td>
-                <td className="small md-wrap" style={{ whiteSpace: 'pre-line' }}>{company.bank_account_1 || '—'}</td>
-                <td className="small md-wrap" style={{ whiteSpace: 'pre-line' }}>{company.bank_account_2 || '—'}</td>
+                <td className="small">{company.bank_account_1 || '—'}</td>
+                <td className="small">{company.bank_account_2 || '—'}</td>
                 <td className="md-actions">
                   <RowActionMenu
                     label={company.name}
@@ -635,7 +447,7 @@ export default function Companies() {
               <tr>
                 <td className="empty" colSpan={canManage ? 19 : 18}>
                   {companies.length === 0
-                    ? `No business units yet.${canManage ? ' Add one, or import a CSV to bring in several at once.' : ''}`
+                    ? `No business units yet.${canManage ? ' Add one with “New business unit”.' : ''}`
                     : 'No business unit matches that search.'}
                 </td>
               </tr>
@@ -903,20 +715,16 @@ function CompanyDrawer({ editing, companies, onClose, onDelete, onSaved, onDocsC
         </button>
         {!creating && existing && (
           <>
-            {!confirmingDelete ? (
-              <button className="btn danger push" type="button" onClick={() => setConfirmingDelete(true)} disabled={busy}>
-                Delete this company
-              </button>
-            ) : (
-              <span className="push" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <span className="field-warn">Delete {existing.name}?</span>
-                <button className="btn danger" type="button" onClick={() => void onDelete(existing)} disabled={busy}>
-                  {busy ? 'Deleting…' : 'Yes, delete it'}
-                </button>
-                <button className="btn ghost" type="button" onClick={() => setConfirmingDelete(false)} disabled={busy}>
-                  Cancel
-                </button>
-              </span>
+            <button className="btn danger push" type="button" onClick={() => setConfirmingDelete(true)} disabled={busy}>
+              Delete this company
+            </button>
+            {confirmingDelete && (
+              <DeleteConfirmDialog
+                note={<>Business unit: <strong>{existing.name}</strong></>}
+                busy={busy}
+                onConfirm={() => void Promise.resolve(onDelete(existing)).finally(() => setConfirmingDelete(false))}
+                onClose={() => setConfirmingDelete(false)}
+              />
             )}
           </>
         )}

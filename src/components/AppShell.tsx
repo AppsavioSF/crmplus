@@ -183,7 +183,8 @@ export function AppShell() {
     if (to === '/') return location.pathname === '/'
     const [path, query] = to.split('?')
     if (!query) return location.pathname.startsWith(path ?? to)
-    return location.pathname === path && new URLSearchParams(location.search).get('view') === new URLSearchParams(query).get('view')
+    const view = new URLSearchParams(location.search).get('view') ?? (path === '/tasks' ? 'visits' : null)
+    return location.pathname === path && view === new URLSearchParams(query).get('view')
   }
   const renderItem = (item: NavItem) => (
     <NavLink
@@ -208,6 +209,18 @@ export function AppShell() {
       <aside className="rail">
         <div className="rail-brand">
           <BrandMark org={meta?.org} />
+          <button
+            type="button"
+            className="btn ghost rail-toggle"
+            aria-label="Hide the sidebar"
+            aria-expanded={!collapsed}
+            title="Hide the sidebar"
+            onClick={() => setCollapsed(true)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
         </div>
         <nav className="nav" aria-label="Main">
           {NAV.map((section) => {
@@ -234,26 +247,34 @@ export function AppShell() {
       </aside>
       <div className="main">
         <header className="topbar">
-          <button
-            type="button"
-            className="btn ghost rail-toggle"
-            aria-label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
-            aria-expanded={!collapsed}
-            title={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
-            onClick={() => setCollapsed((c) => !c)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
+          {/* The sidebar's own header holds the toggle; this one appears only while the
+              sidebar is folded away, so there is a way to bring it back. The empty slot
+              stays either way, which keeps the search centred. */}
+          <div className="topbar-start">
+            {collapsed && (
+              <button
+                type="button"
+                className="btn ghost rail-toggle"
+                aria-label="Show the sidebar"
+                aria-expanded={false}
+                title="Show the sidebar"
+                onClick={() => setCollapsed(false)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+            )}
+          </div>
           <GlobalSearch />
-          <span className="push" />
-          <NotificationBell />
-          <UserMenu
-            name={me?.name ?? ''}
-            sub={me?.is_admin ? 'Administrator' : me?.job_title || `${me?.permissions.length ?? 0} permissions`}
-            onSignOut={() => void onSignOut()}
-          />
+          <div className="topbar-end">
+            <NotificationBell />
+            <UserMenu
+              name={me?.name ?? ''}
+              sub={me?.is_admin ? 'Administrator' : me?.job_title || `${me?.permissions.length ?? 0} permissions`}
+              onSignOut={() => void onSignOut()}
+            />
+          </div>
         </header>
         <main className="content">
           <Outlet />

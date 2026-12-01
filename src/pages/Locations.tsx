@@ -3,7 +3,7 @@
  *  The delivery / station sites that buyers, suppliers, transport companies and
  *  delivery addresses all pick from. Each site carries its zone, state, address,
  *  GST, phones, e-mail and the MD contact. The list, search, add, edit, switch
- *  off, import, export and delete all live here.
+ *  off and delete all live here.
  *
  *  Reading follows the database policy (lead, deal or settings access).
  *  Changing names, switching off and deleting need `settings.manage`, exactly
@@ -25,7 +25,7 @@ import { GridPager, GridToolbar, usePaging } from '../components/GridKit'
 import { Drawer, DeleteControl } from '../components/Drawer'
 import { RowActionMenu } from '../components/RowActionMenu'
 import { setActive } from '../lib/active'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { DocumentList, countDocuments, uploadDocuments, type DocumentStore } from '../components/documents/DocumentList'
 import { ErrorBanner, FormSection, FullWidth } from '../components/FormKit'
 import { findDuplicate, focusFirstError, isEmail, nameKey, nameProblem, personProblem, placeProblem, requireText, type FieldErrors, searchKey } from '../lib/validate'
@@ -35,15 +35,9 @@ import { formatDate } from '../lib/format'
 import { todayIST } from '../lib/tasks'
 import { Field } from '../components/PartyForms'
 import { LinkPicker, type LinkOption } from '../components/LinkPicker'
-import { ImportIssues, ListTools, useSelection } from '../components/ListTools'
-import { bulkDelete, deleteSummary, importCsvFile, importSummary, parseBool, pickOne } from '../lib/bulk'
-import type { CsvRowResult } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
+import { ListTools, useSelection } from '../components/ListTools'
+import { bulkDelete, deleteSummary } from '../lib/bulk'
 import { GST_STATES, errMessage, isGst } from '../lib/party'
-
-const LOCATION_CSV_COLUMNS = [
-  'name', 'zone', 'state', 'address', 'gst', 'phone', 'email', 'md_contact', 'accounts_phone', 'is_active',
-] as const
 
 const PHONE_RE = /^[0-9]{6,15}$/
 
@@ -94,27 +88,6 @@ function toForm(row: StationMaster): FormState {
   }
 }
 
-/** A pasted number such as "+91 98765 43210": spaces, dashes and a leading +91 removed. */
-const cleanPhone = (v: string): string => {
-  const digits = v.replace(/[^0-9+]/g, '')
-  return digits.replace(/^\+?91(?=[0-9]{10}$)/, '').replace(/^\+/, '')
-}
-
-/** What is wrong with the form, as short phrases a person can act on. */
-function problems(f: FormState): string[] {
-  const out: string[] = []
-  if (!f.name.replace(/\s+/g, ' ').trim()) out.push('Name')
-  const gst = f.gst.trim()
-  if (gst && !isGst(gst)) out.push('GST (15 characters, like 24ABCDE1234F1Z5)')
-  const phone = f.phone.trim()
-  if (phone && !PHONE_RE.test(phone)) out.push('Phone (6 to 15 digits)')
-  const accounts = f.accounts_phone.trim()
-  if (accounts && !PHONE_RE.test(accounts)) out.push('Accounts phone (6 to 15 digits)')
-  const email = f.email.trim()
-  if (email && !isEmail(email)) out.push('Email (like name@company.com)')
-  return out
-}
-
 /** The columns written to the database; blanks become null. */
 function toPayload(f: FormState) {
   const text = (v: string) => v.trim() || null
@@ -150,7 +123,6 @@ export default function Locations() {
   const [stateFilter, setStateFilter] = useState('')
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [importResults, setImportResults] = useState<CsvRowResult[] | null>(null)
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('station_master').select('*').order('name')
@@ -226,52 +198,6 @@ export default function Locations() {
     setBusy(false)
   }
 
-  function exportCSV() {
-    const list = selection.chosen.length > 0 ? shown.filter((r) => selection.isSelected(r.id)) : shown
-    downloadCSV(`locations-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(LOCATION_CSV_COLUMNS, list))
-  }
-
-  async function importCSV(file: File) {
-    setBusy(true)
-    setBanner(null)
-    setImportResults(null)
-    const outcome = await importCsvFile(
-      file,
-      (row) => row.get('name'),
-      async (row) => {
-        const gst = row.get('gst').replace(/\s+/g, '').toUpperCase()
-        const state = row.get('state').trim() || (isGst(gst) ? (GST_STATES[gst.slice(0, 2)] ?? '') : '')
-        const form: FormState = {
-          name: row.get('name'),
-          record_date: '',
-          zone: pickOne('Zone', row.get('zone'), ZONES.map((z) => z.value)),
-          state,
-          address: row.get('address'),
-          gst,
-          phone: cleanPhone(row.get('phone')),
-          accounts_phone: cleanPhone(row.get('accounts_phone')),
-          email: row.get('email'),
-          md_contact: row.get('md_contact'),
-          is_active: parseBool(row.get('is_active'), true),
-        }
-        if (!form.name.replace(/\s+/g, ' ').trim()) throw new Error('name is required')
-        if (!form.address.trim()) throw new Error('address is required')
-        if (findDuplicate(rows ?? [], null, (r) => r.name, form.name, nameKey)) throw new Error('A location with this name already exists.')
-        const missing = problems(form)
-        if (missing.length > 0) throw new Error(`Needs: ${missing.join(', ')}`)
-        const { error } = await supabase.from('station_master').insert(toPayload(form))
-        if (error) throw error
-      },
-    )
-    if ('error' in outcome) setBanner({ kind: 'bad', text: outcome.error })
-    else {
-      setImportResults(outcome.results)
-      setBanner(importSummary(outcome.results))
-      await load()
-    }
-    setBusy(false)
-  }
-
   async function confirmDelete() {
     if (!deleting) return
     setBusy(true)
@@ -312,9 +238,7 @@ export default function Locations() {
         <LocationDrawer key={`v-${viewing.id}`} row={viewing} rows={rows} readOnly onClose={() => setViewing(null)} onDone={() => setViewing(null)} />
       )}
       {deleting && (
-        <ConfirmDialog title="Delete location" busy={busy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)}>
-          Delete <strong>{deleting.name}</strong>? A location that is still used cannot be deleted; switch it off instead.
-        </ConfirmDialog>
+        <DeleteConfirmDialog note={<>Location: <strong>{deleting.name}</strong>. A location that is still used cannot be deleted; switch it off instead.</>} busy={busy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)} />
       )}
       {docsFor && (
         <DocumentsModal
@@ -382,24 +306,18 @@ export default function Locations() {
 
       {!canManage && (
         <div className="notice small">
-          You can see locations, but adding, renaming, importing or deleting them needs the “Change system
+          You can see locations, but adding, renaming or deleting them needs the “Change system
           settings” permission.
         </div>
       )}
 
       <ListTools
         plural="locations"
-        canImport={canManage}
         canDelete={canManage}
         selectedCount={selection.chosen.length}
-        exportLabel={`Export ${selection.chosen.length > 0 ? `${selection.chosen.length} selected` : 'all'} as CSV`}
-        exportDisabled={shown.length === 0}
         busy={busy}
-        onImport={(file) => void importCSV(file)}
-        onExport={exportCSV}
         onDelete={deleteSelected}
       />
-      <ImportIssues results={importResults} />
 
       <div className="table-wrap">
         <table>
@@ -445,12 +363,11 @@ export default function Locations() {
                 )}
                 <td className="left md-sticky">
                   <strong>{r.name}</strong>
-                  {!r.is_active && <span className="chip bad" style={{ marginLeft: 8 }}>Inactive</span>}
                 </td>
                 <td className="small">{r.state ?? '—'}</td>
                 <td className="mono small">{formatDate(r.record_date ?? r.created_at)}</td>
                 <td className="small md-wrap">{parties[r.id]?.join(', ') ?? '—'}</td>
-                <td className="small md-wrap" style={{ whiteSpace: 'pre-line' }}>{r.address ?? '—'}</td>
+                <td className="small md-wrap md-address" style={{ whiteSpace: 'pre-line' }}>{r.address ?? '—'}</td>
                 <td className="mono small">{r.gst ?? '—'}</td>
                 <td className="mono small">{r.phone ?? '—'}</td>
                 <td className="small">{r.email ?? '—'}</td>
@@ -475,7 +392,7 @@ export default function Locations() {
               <tr>
                 <td className="empty" colSpan={canManage ? 15 : 14}>
                   {rows.length === 0
-                    ? `No locations yet.${canManage ? ' Add one, or import a CSV with a name column.' : ''}`
+                    ? `No locations yet.${canManage ? ' Add one.' : ''}`
                     : 'No location matches that search.'}
                 </td>
               </tr>

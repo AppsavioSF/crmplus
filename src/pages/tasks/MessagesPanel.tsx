@@ -11,6 +11,7 @@ import { errMessage } from '../../lib/party'
 import { useAuth } from '../../auth/AuthProvider'
 import type { MessageRow, MessageStatus } from '../../api/types'
 import { GridPager, GridToolbar, usePaging } from '../../components/GridKit'
+import { CappedTableWrap } from '../../components/CappedTableWrap'
 import { Modal } from '../../components/Modal'
 import { StatusPill } from '../../components/StatusPill'
 import { pushToast } from '../../components/Toast'
@@ -153,7 +154,7 @@ export function MessagesPanel() {
 
         {error && <div className="alert">{error}</div>}
 
-        <div className="table-wrap">
+        <CappedTableWrap>
           <table>
             <thead>
               <tr>
@@ -225,7 +226,7 @@ export function MessagesPanel() {
               )}
             </tbody>
           </table>
-        </div>
+        </CappedTableWrap>
         <GridPager {...paging.pager} singular="message" plural="messages" />
       </section>
     </>

@@ -12,17 +12,17 @@
  *  a side asks for that side's required fields. Changing a buyer record needs
  *  "Add and edit buyers", a supplier record needs "Add and edit supplier mills". */
 
-import { Fragment, isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { isValidElement, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BannerToast } from '../components/Toast'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { BuyerMaster, SupplierMaster } from '../api/types'
-import { BUYER_MACHINE_TYPES, CATEGORIES } from '../api/types'
+import { CATEGORIES } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { Drawer, DeleteControl } from '../components/Drawer'
 import {
-  DEFAULT_COMMISSIONS, Field, FieldErrorsProvider, PartyProfileSections, gstPatch,
+  DEFAULT_COMMISSIONS, Field, FieldErrorsProvider, PartyProfileSections,
   blankBuyerOnly, blankSupplier, buyerOnlyFromRow, buyerPayload, profileFromRows,
   supplierOnlyFromRow, supplierPayload,
   type BuyerForm, type FullPartyForm, type SupplierForm,
@@ -30,16 +30,16 @@ import {
 import { DocumentsPanel, useProfileNames } from '../components/PartyExtras'
 import { RowActionMenu } from '../components/RowActionMenu'
 import { setActive } from '../lib/active'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { Modal } from '../components/Modal'
 import { ErrorBanner } from '../components/FormKit'
 import { BuyerSupplierForm } from '../components/BuyerSupplierForm'
 import { loadLinkIds, syncLinks } from '../lib/links'
-import { ImportIssues, ListTools, useSelection } from '../components/ListTools'
+import { ListTools, useSelection } from '../components/ListTools'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
-import { bulkDelete, deleteSummary, importCsvFile, importSummary, parseBool, pickOne } from '../lib/bulk'
-import type { BulkDeleteResult, CsvRowResult } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
+import { BoardTabs } from '../components/board/BoardTabs'
+import { bulkDelete, deleteSummary } from '../lib/bulk'
+import type { BulkDeleteResult } from '../lib/bulk'
 import { errMessage, isGst, isMobile, numOrNull } from '../lib/party'
 import { findDuplicate, focusFirstError, isEmail, isPan, nameKey, panMatchesGst, nameProblem, personProblem, placeProblem, requireText, type FieldErrors, searchKey } from '../lib/validate'
 import { formatDate } from '../lib/format'
@@ -154,7 +154,7 @@ interface RuleCtx {
   buyers: readonly BuyerMaster[]
   selfSupplierId?: string | null
   selfBuyerId?: string | null
-  /** The counts chosen on the form; undefined where counts cannot be given (the CSV import). */
+  /** The counts chosen on the form; undefined where counts cannot be given. */
   countIds?: string[]
 }
 
@@ -222,9 +222,6 @@ function contactErrors(f: ContactForm, ctx: RuleCtx): FieldErrors {
   return er
 }
 
-/** The same rules as plain sentences (the CSV import reports them per row). */
-const problems = (f: ContactForm, ctx: RuleCtx): string[] => Object.values(contactErrors(f, ctx))
-
 type SavedIds = { supplier: string | null; buyer: string | null }
 
 async function createContact(f: ContactForm): Promise<SavedIds> {
@@ -289,27 +286,7 @@ async function saveContact(c: Contact, f: ContactForm): Promise<SavedIds> {
 
 /* ---- list screen ------------------------------------------------------------------ */
 
-const CSV_COLUMNS = [
-  'role', 'company', 'supplier_code', 'buyer_code', 'name', 'contact_person', 'mobile', 'email', 'address', 'gst', 'pan',
-  'bank_account_1', 'bank_account_2', 'state_code', 'state', 'category',
-  'commission_basis', 'commission_value', 'default_commission', 'notes', 'is_active', 'gst_status',
-  // the profile: scalar columns only (locations and counts are links, kept in the form)
-  'short_name', 'customer_code', 'website', 'map_url', 'office_phone', 'res_phone', 'mill_address', 'remarks_2',
-  'contact_1_email', 'contact_2_name', 'contact_2_mobile', 'contact_2_email', 'contact_3_name', 'contact_3_mobile', 'contact_3_email',
-  'sales_person', 'collection_staff', 'messenger',
-  'machine_types', 'no_of_looms', 'fabric_producing', 'reed_pick', 'width', 'quantity', 'type_text',
-  'machine_type', 'counts_supplying', 'current_machines', 'spindles', 'monthly_production', 'qty_bags_month', 'qty_kgs_month',
-] as const
-
 type Editing = { mode: 'create' } | { mode: 'edit'; contact: Contact } | null
-
-/** A pasted phone cell as the masters store it: digits only, without a leading +91 / 91 / 0. */
-const localDigits = (v: string): string => {
-  const d = v.replace(/\D/g, '')
-  if (d.length > 10 && d.startsWith('91')) return d.slice(2)
-  if (d.length === 11 && d.startsWith('0')) return d.slice(1)
-  return d
-}
 
 /** The text a grid cell shows, so search can match every visible column. */
 function nodeText(n: ReactNode): string {
@@ -321,7 +298,7 @@ function nodeText(n: ReactNode): string {
 }
 
 /** One column of the grid, with monday's title. */
-type Col = { id: string; title: string; render: (c: Contact) => ReactNode; wrap?: boolean; mono?: boolean }
+type Col = { id: string; title: string; render: (c: Contact) => ReactNode; wrap?: boolean; mono?: boolean; /** Widest wrapping column (addresses). */ address?: boolean }
 
 const dash = <span className="muted">—</span>
 const txt = (v: string | number | null | undefined): ReactNode => (v === null || v === undefined || v === '' ? dash : String(v))
@@ -357,7 +334,9 @@ export default function Contacts() {
   const [deleting, setDeleting] = useState<Contact | null>(null)
   const [docsFor, setDocsFor] = useState<Contact | null>(null)
   const [delErr, setDelErr] = useState<string | null>(null)
-  const [hiddenCols, setHiddenCols] = useState<string[]>(loadHiddenCols)
+  const [hiddenCols] = useState<string[]>(loadHiddenCols)
+  // Buyers / Suppliers subtab. A contact with the role Both is one record on each side, so it is listed in both.
+  const [side, setSide] = useState<'buyer' | 'supplier'>('buyer')
   const [partyDocs, setPartyDocs] = useState<Map<string, number>>(new Map())
   const [locationLinks, setLocationLinks] = useState<{ owner_type: string; owner_id: string; location_id: string }[]>([])
   const [stationNames, setStationNames] = useState<Map<string, string>>(new Map())
@@ -376,7 +355,6 @@ export default function Contacts() {
   const [countFilter, setCountFilter] = useState('')
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [importResults, setImportResults] = useState<CsvRowResult[] | null>(null)
   const [partyCounts, setPartyCounts] = useState<{ party_type: string; party_id: string; count_id: string }[]>([])
   const [countNos, setCountNos] = useState<Map<string, number>>(new Map())
   const profileNames = useProfileNames()
@@ -454,7 +432,7 @@ export default function Contacts() {
   const columns: Col[] = [
     { id: 'date', title: 'Date', mono: true, render: (c) => { const v = common(c, 'record_at'); return v ? formatDate(v) : formatDate(common(c, 'created_at')) } },
     { id: 'type', title: 'Type', render: (c) => <span className={c.role === 'both' ? 'chip brand' : 'chip'}>{roleLabel(c.role)}</span> },
-    { id: 'address', title: 'Office Address', wrap: true, render: (c) => txt(common(c, 'address')) },
+    { id: 'address', title: 'Office Address', wrap: true, address: true, render: (c) => txt(common(c, 'address')) },
     { id: 'state', title: 'State', render: (c) => txt(common(c, 'state')) },
     { id: 'gst', title: 'GST No.', mono: true, render: (c) => txt(common(c, 'gst')) },
     { id: 'cp1', title: 'Contact Person 1', render: (c) => txt(common(c, 'contact_person')) },
@@ -468,11 +446,11 @@ export default function Contacts() {
     { id: 'cp3e', title: 'Contact Person 3 Email', render: (c) => txt(common(c, 'contact_3_email')) },
     { id: 'location', title: 'Location MDM', wrap: true, render: (c) => txt(locationsOf(c)) },
     { id: 'category', title: 'Category', render: (c) => txt(common(c, 'category')) },
-    { id: 'bank1', title: 'Bank Account Details 1', wrap: true, render: (c) => txt(common(c, 'bank_account_1')) },
-    { id: 'bank2', title: 'Bank Account Details 2', wrap: true, render: (c) => txt(common(c, 'bank_account_2')) },
+    { id: 'bank1', title: 'Bank Account Details 1', render: (c) => txt(common(c, 'bank_account_1')) },
+    { id: 'bank2', title: 'Bank Account Details 2', render: (c) => txt(common(c, 'bank_account_2')) },
     { id: 'defcomm', title: 'Default Commission Percentage', render: (c) => txt(common(c, 'default_commission')) },
     { id: 'short', title: 'Short Name', render: (c) => txt(common(c, 'short_name')) },
-    { id: 'mill', title: 'Mill/Factory/Delivery Address', wrap: true, render: (c) => txt(common(c, 'mill_address')) },
+    { id: 'mill', title: 'Mill/Factory/Delivery Address', wrap: true, address: true, render: (c) => txt(common(c, 'mill_address')) },
     { id: 'ophone', title: 'Office Phone', mono: true, render: (c) => txt(common(c, 'office_phone')) },
     { id: 'rphone', title: 'Res Phone', mono: true, render: (c) => txt(common(c, 'res_phone')) },
     { id: 'pan', title: 'PAN', mono: true, render: (c) => txt(common(c, 'pan')) },
@@ -529,17 +507,6 @@ export default function Contacts() {
     await load()
   }
 
-  function toggleCol(id: string) {
-    setHiddenCols((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-      try {
-        localStorage.setItem(COLS_KEY, JSON.stringify(next))
-      } catch {
-        /* a blocked storage just means the choice is not remembered */
-      }
-      return next
-    })
-  }
   // checkbox column (when the person can manage) + Name + the chosen columns + Actions
   const gridWidth = visibleCols.length + 2 + (canCreateAny ? 1 : 0)
 
@@ -563,7 +530,7 @@ export default function Contacts() {
     await load()
   }
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const q = searchKey(search)
     return contacts.filter((c) => {
       if (roleFilter && c.role !== roleFilter) return false
@@ -586,20 +553,11 @@ export default function Contacts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contacts, search, roleFilter, statusFilter, companyFilter, catFilter, stateFilter, commFilter, locFilter, countFilter, hiddenCols, partyDocs, locationLinks, stationNames, countNames, partyCounts, companies, profileNames])
 
-  const paging = usePaging(shown, [search, roleFilter, statusFilter, companyFilter, catFilter, stateFilter, commFilter, locFilter, countFilter].join('|'))
+  const sideCount = { buyer: matching.filter((c) => hasBuyer(c.role)).length, supplier: matching.filter((c) => hasSupplier(c.role)).length }
+  const shown = useMemo(() => matching.filter((c) => (side === 'buyer' ? hasBuyer(c.role) : hasSupplier(c.role))), [matching, side])
+  const sideLabel = side === 'buyer' ? 'Buyers' : 'Suppliers'
 
-  // The board is grouped Buyer / Supplier; a contact that is both appears under each heading.
-  const groups = (['buyer', 'supplier'] as const)
-    .map((g) => {
-      const has = g === 'buyer' ? hasBuyer : hasSupplier
-      return {
-        key: g,
-        label: g === 'buyer' ? 'Buyer' : 'Supplier',
-        total: shown.filter((c) => has(c.role)).length,
-        rows: paging.visible.filter((c) => has(c.role)),
-      }
-    })
-    .filter((g) => g.rows.length > 0)
+  const paging = usePaging(shown, [side, search, roleFilter, statusFilter, companyFilter, catFilter, stateFilter, commFilter, locFilter, countFilter].join('|'))
 
   const stateOptions = [...new Set(contacts.map((c) => c.supplier?.state ?? c.buyer?.state).filter((s): s is string => Boolean(s?.trim())))].sort((x, y) => x.localeCompare(y))
   const filterDefs: FilterDef[] = [
@@ -660,141 +618,31 @@ export default function Contacts() {
     setBusy(false)
   }
 
-  function exportCSV() {
-    const list = (selection.chosen.length > 0 ? shown.filter((c) => selection.isSelected(c.key)) : shown).map((c) => {
-      const f = formFromContact(c)
-      return {
-        ...f,
-        role: roleLabel(c.role),
-        company: companies.find((x) => x.id === (c.supplier?.company_id ?? c.buyer?.company_id))?.name ?? '',
-        supplier_code: c.supplier?.supplier_code ?? '',
-        buyer_code: c.buyer?.buyer_code ?? '',
-        is_active: c.active,
-        gst_status: (c.supplier ?? c.buyer)?.gst_status ?? '',
-        sales_person: profileNames[f.sales_person_id] ?? '',
-        collection_staff: profileNames[f.collection_staff_id] ?? '',
-        messenger: profileNames[f.messenger_id] ?? '',
-      }
-    })
-    downloadCSV(`contacts-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(CSV_COLUMNS, list))
-  }
-
-  async function importCSV(file: File) {
-    setBusy(true)
-    setBanner(null)
-    setImportResults(null)
-    const outcome = await importCsvFile(
-      file,
-      (r) => r.get('name'),
-      async (r) => {
-        const rawRole = r.get('role').trim().toLowerCase()
-        if (rawRole && !['buyer', 'supplier', 'both'].includes(rawRole)) throw new Error('Role must be Buyer, Supplier or Both')
-        // older Buyer / Supplier exports have no Role column: work it out from the columns filled in
-        const role: Role = (rawRole as Role) || (r.get('bank_account_1') ? 'supplier' : 'buyer')
-        const basis = r.get('commission_basis').toLowerCase()
-        if (basis && !['pct', 'per_bag', 'per_kg'].includes(basis)) throw new Error('Commission basis must be pct, per_bag or per_kg')
-        if (r.get('commission_value') && numOrNull(r.get('commission_value')) === null) throw new Error('Commission value must be a number')
-        const companyName = r.get('company')
-        const company = companyName ? companies.find((x) => x.name.toLowerCase() === companyName.toLowerCase()) : undefined
-        if (companyName && !company) throw new Error(`Company "${companyName}" is not in the Companies list`)
-        const machineTypes = r
-          .get('machine_types')
-          .split(/[;,|/]/)
-          .map((m) => m.trim().toUpperCase())
-          .filter(Boolean)
-        const badMachine = machineTypes.find((m) => !(BUYER_MACHINE_TYPES as readonly string[]).includes(m))
-        if (badMachine) throw new Error(`Machine type "${badMachine}" is not one of: ${BUYER_MACHINE_TYPES.join(', ')}`)
-        const person = (col: string): string => {
-          const wanted = r.get(col)
-          if (!wanted) return ''
-          const hit = Object.entries(profileNames).find(([, n]) => n.toLowerCase() === wanted.toLowerCase())
-          if (!hit) throw new Error(`${col.replace('_', ' ')} "${wanted}" is not a user of this app`)
-          return hit[0]
-        }
-        const base: ContactForm = {
-          ...blankBuyerOnly(),
-          ...blankSupplier({
-            name: r.get('name'),
-            contact_person: r.get('contact_person'),
-            mobile: localDigits(r.get('mobile')),
-            email: r.get('email'),
-            address: r.get('address'),
-            gst: r.get('gst').toUpperCase().replace(/\s+/g, ''),
-            pan: r.get('pan').toUpperCase().replace(/\s+/g, ''),
-            bank_account_1: r.get('bank_account_1'),
-            bank_account_2: r.get('bank_account_2'),
-            state_code: r.get('state_code'),
-            state: r.get('state'),
-            category: pickOne('Category', r.get('category'), CATEGORIES),
-            commission_value: r.get('commission_value'),
-            notes: r.get('notes'),
-            is_active: parseBool(r.get('is_active'), true),
-            short_name: r.get('short_name'),
-            customer_code: r.get('customer_code'),
-            website: r.get('website'),
-            map_url: r.get('map_url'),
-            office_phone: localDigits(r.get('office_phone')),
-            res_phone: localDigits(r.get('res_phone')),
-            mill_address: r.get('mill_address'),
-            remarks_2: r.get('remarks_2'),
-            contact_1_email: r.get('contact_1_email'),
-            contact_2_name: r.get('contact_2_name'),
-            contact_2_mobile: localDigits(r.get('contact_2_mobile')),
-            contact_2_email: r.get('contact_2_email'),
-            contact_3_name: r.get('contact_3_name'),
-            contact_3_mobile: localDigits(r.get('contact_3_mobile')),
-            contact_3_email: r.get('contact_3_email'),
-            sales_person_id: person('sales_person'),
-            collection_staff_id: person('collection_staff'),
-            messenger_id: person('messenger'),
-            machine_type: r.get('machine_type'),
-            counts_supplying: r.get('counts_supplying'),
-            spindles: r.get('spindles'),
-            monthly_production: r.get('monthly_production'),
-            qty_bags_month: r.get('qty_bags_month'),
-            qty_kgs_month: r.get('qty_kgs_month'),
-          }),
-          machine_types: [...new Set(machineTypes)],
-          no_of_looms: r.get('no_of_looms'),
-          fabric_producing: r.get('fabric_producing'),
-          reed_pick: r.get('reed_pick'),
-          width: r.get('width'),
-          commission_basis: basis,
-          spindlage_capacity: '',
-          default_commission: r.get('default_commission'),
-          role,
-          company_id: company?.id ?? '',
-        }
-        const fromGst = isGst(base.gst) ? gstPatch(base, base.gst) : {}
-        const form: ContactForm = { ...base, state_code: base.state_code || fromGst.state_code || '', state: base.state || fromGst.state || '' }
-        const dc = form.default_commission
-        if (dc && !DEFAULT_COMMISSIONS.some((x) => x.value === dc)) throw new Error('default_commission must be pct, per_bag or per_kg')
-        const found = problems(form, { suppliers: suppliers ?? [], buyers: buyers ?? [] })
-        if (found.length > 0) throw new Error(found.join(' '))
-        await createContact(form)
-      },
-    )
-    if ('error' in outcome) setBanner({ kind: 'bad', text: outcome.error })
-    else {
-      setImportResults(outcome.results)
-      setBanner(importSummary(outcome.results))
-      await load()
-    }
-    setBusy(false)
-  }
-
   if (!suppliers || !buyers) return <Loading label="Loading contacts" />
 
   return (
     <>
+      <BoardTabs
+        variant="sub"
+        label="Buyers and suppliers"
+        tabs={[
+          { key: 'buyer', label: 'Buyers', count: sideCount.buyer },
+          { key: 'supplier', label: 'Suppliers', count: sideCount.supplier },
+        ]}
+        active={side}
+        onChange={(k) => {
+          setSide(k as 'buyer' | 'supplier')
+          selection.clear()
+        }}
+      />
       <GridToolbar
-        title="Buyers & Suppliers"
-        total={contacts.length}
+        title={sideLabel}
+        total={shown.length}
         singular="contact"
         plural="contacts"
         query={search}
         onQuery={setSearch}
-        searchPlaceholder="Search any column: name, address, state, GST, phone, email, contact, bank, location, count..."
+        searchPlaceholder={`Search ${sideLabel.toLowerCase()}: name, address, state, GST, phone, email, contact, bank, location, count...`}
         filters={filterDefs}
         values={filterValues}
         onFilter={setFilter}
@@ -816,35 +664,12 @@ export default function Contacts() {
 
       <ListTools
         plural="contacts"
-        canImport={canCreateAny}
         canDelete={canCreateAny}
         selectedCount={selection.chosen.length}
-        exportLabel={`Export ${selection.chosen.length > 0 ? `${selection.chosen.length} selected` : shown.length === contacts.length ? 'all' : `${shown.length} shown`} as CSV`}
-        exportDisabled={shown.length === 0}
         busy={busy}
-        onImport={(f) => void importCSV(f)}
-        onExport={exportCSV}
         onDelete={deleteSelected}
       />
-      <ImportIssues results={importResults} />
 
-
-      <details className="col-picker" style={{ marginBottom: 8 }}>
-        <summary className="small">Columns ({visibleCols.length + 1} of {columns.length + 1} shown)</summary>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', padding: '8px 0' }}>
-          {columns.map((col) => (
-            <label key={col.id} className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={!hiddenCols.includes(col.id)} onChange={() => toggleCol(col.id)} />
-              {col.title}
-            </label>
-          ))}
-          {hiddenCols.length > 0 && (
-            <button className="btn ghost sm" type="button" onClick={() => { setHiddenCols([]); try { localStorage.removeItem(COLS_KEY) } catch { /* ignore */ } }}>
-              Show all columns
-            </button>
-          )}
-        </div>
-      </details>
 
       <div className="table-wrap">
         <table>
@@ -866,21 +691,13 @@ export default function Contacts() {
             {shown.length === 0 ? (
               <tr>
                 <td className="empty" colSpan={gridWidth}>
-                  {contacts.length === 0 ? 'No contacts yet.' : 'No contact matches those filters.'}
+                  {contacts.length === 0 ? 'No contacts yet.' : matching.length === 0 ? 'No contact matches those filters.' : `No ${sideLabel.toLowerCase()} match those filters.`}
                   {contacts.length === 0 && canCreateAny ? ' Add the first one.' : ''}
                 </td>
               </tr>
             ) : (
-              groups.map((grp) => (
-                <Fragment key={grp.key}>
-                  <tr className="group-row">
-                    <td colSpan={gridWidth}>
-                      {grp.label}
-                      <span className="group-count">{grp.total}</span>
-                    </td>
-                  </tr>
-                  {grp.rows.map((c) => (
-                    <tr key={`${grp.key}:${c.key}`}>
+              paging.visible.map((c) => (
+                    <tr key={`${side}:${c.key}`}>
                       {canCreateAny && (
                         <td>
                           <input type="checkbox" checked={selection.isSelected(c.key)} onChange={() => selection.toggle(c.key)} aria-label={`Select ${c.name}`} />
@@ -888,7 +705,6 @@ export default function Contacts() {
                       )}
                       <td className="left md-sticky">
                         <strong>{c.name}</strong>
-                        {!c.active && <span className="chip bad" style={{ marginLeft: 8 }}>Inactive</span>}
                         {(c.supplier?.incomplete || c.buyer?.incomplete) && (
                           <span className="chip" style={{ marginLeft: 6 }} title="Created from a lead with some details missing. Edit it to complete them.">
                             Incomplete
@@ -896,7 +712,7 @@ export default function Contacts() {
                         )}
                       </td>
                       {visibleCols.map((col) => (
-                        <td key={col.id} className={`small${col.mono ? ' mono' : ''}${col.wrap ? ' md-wrap' : ' md-nowrap'}`} style={col.wrap ? { whiteSpace: 'pre-line' } : undefined}>
+                        <td key={col.id} className={`small${col.mono ? ' mono' : ''}${col.wrap ? ' md-wrap' : ' md-nowrap'}${col.address ? ' md-address' : ''}`} style={col.wrap ? { whiteSpace: 'pre-line' } : undefined}>
                           {col.render(c)}
                         </td>
                       ))}
@@ -912,8 +728,6 @@ export default function Contacts() {
                         />
                       </td>
                     </tr>
-                  ))}
-                </Fragment>
               ))
             )}
           </tbody>
@@ -937,9 +751,7 @@ export default function Contacts() {
         />
       )}
       {deleting && (
-        <ConfirmDialog title="Delete contact" busy={busy} error={delErr} onConfirm={() => void confirmDeleteContact()} onClose={() => setDeleting(null)}>
-          Delete <strong>{deleting.name}</strong>{deleting.supplier && deleting.buyer ? ' (both its buyer and supplier records)' : ''}? This cannot be undone.
-        </ConfirmDialog>
+        <DeleteConfirmDialog note={<>Contact: <strong>{deleting.name}</strong>{deleting.supplier && deleting.buyer ? ' (both its buyer and supplier records)' : ''}. This can’t be undone.</>} busy={busy} error={delErr} onConfirm={() => void confirmDeleteContact()} onClose={() => setDeleting(null)} />
       )}
       {docsFor && <ContactDocumentsModal contact={docsFor} canEdit={canEditContact(docsFor)} onClose={() => { setDocsFor(null); void load() }} />}
 
@@ -980,7 +792,7 @@ export default function Contacts() {
         />
       )}
 
-      <GridPager {...paging.pager} singular="contact" plural="contacts" />
+      <GridPager {...paging.pager} singular={side} plural={side === "buyer" ? "buyers" : "suppliers"} />
     </>
   )
 }

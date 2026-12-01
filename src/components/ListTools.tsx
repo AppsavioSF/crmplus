@@ -1,9 +1,9 @@
-/** The Import / Export / Delete-selected bar and the row-selection state that
- *  the Counts, Suppliers, Buyers and Leads screens share. It mirrors what the
- *  Companies screen does, so all five lists behave the same way. */
+/** The Delete-selected bar and the row-selection state that the Master Data
+ *  registers share (Leads reuses the selection and the import-issues card). */
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { CsvRowResult } from '../lib/bulk'
+import { DeleteConfirmDialog } from './ConfirmDialog'
 
 /** Row selection over the rows currently shown. Only rows that are visible
  *  count as selected, so a search filter can never make a bulk delete reach
@@ -31,84 +31,40 @@ export function useSelection(visibleIds: string[]) {
 
 export function ListTools({
   plural,
-  canImport,
   canDelete,
   selectedCount,
-  exportLabel,
-  exportDisabled,
   busy,
-  onImport,
-  onExport,
   onDelete,
 }: {
   plural: string
-  canImport: boolean
   canDelete: boolean
   selectedCount: number
-  exportLabel: string
-  exportDisabled: boolean
   busy: boolean
-  onImport: (file: File) => void
-  onExport: () => void
   onDelete: () => void | Promise<void>
 }) {
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [confirming, setConfirming] = useState(false)
+  // Master Data has no CSV import/export, so the bar only exists while rows are selected.
+  if (!canDelete || selectedCount === 0) return null
 
   return (
-    <div className="page-head" style={{ marginBottom: 12 }}>
-      <div className="drawer-actions" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
-        {canImport && (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) onImport(file)
-              }}
-            />
-            <button className="btn" type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>
-              Import CSV
-            </button>
-          </>
-        )}
-        <button className="btn" type="button" onClick={onExport} disabled={exportDisabled || busy}>
-          {exportLabel}
+    <div className="page-head">
+      <div className="drawer-actions">
+        <button className="btn danger" type="button" onClick={() => setConfirming(true)} disabled={busy}>
+          Delete {selectedCount} selected
         </button>
-        {canDelete && selectedCount > 0 && (
-          <>
-            {!confirming ? (
-              <button className="btn danger" type="button" onClick={() => setConfirming(true)} disabled={busy}>
-                Delete {selectedCount} selected
-              </button>
-            ) : (
-              <>
-                <span className="field-warn">
-                  Delete {selectedCount} {plural}? This can't be undone.
-                </span>
-                <button
-                  className="btn danger"
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    await onDelete()
-                    setConfirming(false)
-                  }}
-                >
-                  {busy ? 'Deleting…' : 'Yes, delete them'}
-                </button>
-                <button className="btn ghost" type="button" onClick={() => setConfirming(false)} disabled={busy}>
-                  Cancel
-                </button>
-              </>
-            )}
-          </>
-        )}
       </div>
+      {confirming && (
+        <DeleteConfirmDialog
+          count={selectedCount}
+          note={<>{selectedCount} {selectedCount === 1 ? 'record' : plural} selected. This can’t be undone.</>}
+          busy={busy}
+          onConfirm={async () => {
+            await onDelete()
+            setConfirming(false)
+          }}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </div>
   )
 }
