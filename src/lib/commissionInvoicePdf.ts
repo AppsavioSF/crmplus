@@ -31,14 +31,15 @@ const ddmmyyyy = (d: string | null): string => {
   return `${day}/${m}/${y}`
 }
 
-export async function buildCommissionInvoicePdf(inv: CommissionInvoiceRow, lines: CommissionLineRow[], unit: BillUnit, party: BillParty): Promise<Blob> {
+/** `mark` stamps a faint word across every page ("DRAFT" for a preview before the invoice exists, "CANCELLED"). */
+export async function buildCommissionInvoicePdf(inv: CommissionInvoiceRow, lines: CommissionLineRow[], unit: BillUnit, party: BillParty, mark?: string): Promise<Blob> {
   const { jsPDF: PDF } = await import('jspdf')
   const doc = new PDF({ unit: 'mm', format: 'a4' })
-  draw(doc, inv, lines, unit, party)
+  draw(doc, inv, lines, unit, party, mark)
   return doc.output('blob')
 }
 
-function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[], unit: BillUnit, party: BillParty) {
+function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[], unit: BillUnit, party: BillParty, mark?: string) {
   let y = TOP + PAD
   const need = (h: number) => { if (y + h > BOTTOM - PAD) { doc.addPage(); y = TOP + PAD } }
   const wrap = (text: string, width: number): string[] => doc.splitTextToSize(text, width) as string[]
@@ -140,7 +141,9 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
   for (const l of lines) {
     const countT = wrap(l.count_label ?? '', W(2) - 3)
     const millT = wrap(l.counterparty ?? '', W(1) - 3)
-    const rows = Math.max(countT.length, millT.length, 1)
+    // the invoice no. cell also carries the dispatch entry's number (DSP-...) on a second line
+    const invT = [...wrap(l.invoice_no ?? '', W(3) - 3), ...(l.entry_no ? [l.entry_no] : [])].filter((t) => t !== '')
+    const rows = Math.max(countT.length, millT.length, invT.length, 1)
     const h = rows * 4 + 3
     if (y + h > BOTTOM - PAD - 12) { doc.addPage(); y = TOP + PAD; header() }
     doc.rect(x0, y, tableW, h)
@@ -148,7 +151,7 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
     cell(0, [String(l.sr_no)], y)
     cell(1, millT, y)
     cell(2, countT, y)
-    cell(3, [l.invoice_no ?? ''], y)
+    cell(3, invT, y)
     cell(4, [ddmmyyyy(l.invoice_date)], y)
     cell(5, [qtyText(l.quantity)], y)
     cell(6, [money(l.amount)], y)
@@ -213,5 +216,16 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
     doc.setLineWidth(0.5)
     doc.rect(L, TOP, R - L, BOTTOM - TOP)
     doc.setLineWidth(0.2)
+    if (mark) {
+      doc.saveGraphicsState()
+      const GState = (doc as unknown as { GState: new (o: { opacity: number }) => never }).GState
+      doc.setGState(new GState({ opacity: 0.12 }))
+      doc.setTextColor(120, 120, 120)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(90)
+      doc.text(mark, (L + R) / 2, 160, { align: 'center', angle: 35 })
+      doc.restoreGraphicsState()
+      doc.setTextColor(0, 0, 0)
+    }
   }
 }

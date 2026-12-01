@@ -15,6 +15,7 @@ import type { Company } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { Modal } from '../components/Modal'
+import { PdfPreview } from '../components/PdfPreview'
 import { RowActionMenu } from '../components/RowActionMenu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorBanner } from '../components/FormKit'
@@ -59,12 +60,9 @@ const CSV_COLUMNS = ['invoice_no', 'date', 'party_type', 'party', 'business_unit
   'total_bags', 'total', 'add', 'deduct', 'tds', 'net_amount', 'round_off', 'payment_collected', 'payment_pending', 'payment_status', 'mode_of_payment',
   'document_no', 'person', 'status', 'text', 'remarks', 'cancel_reason'] as const
 
-/** Everything the PDF needs for a saved invoice. */
-async function billInputs(inv: CommissionInvoiceRow, refs: Refs): Promise<{ lines: CommissionLineRow[]; unit: BillUnit; party: BillParty }> {
-  const { data, error } = await supabase.from('commission_invoice_lines').select('*').eq('invoice_id', inv.id).order('sr_no')
-  if (error) throw error
-  const c = refs.companies.find((x) => x.id === inv.company_id)
-  const unit: BillUnit = {
+/** The bill's header block: the Business Unit's name, PAN, address, phones, fax, e-mail and bank details. */
+function unitOf(c: Company | undefined): BillUnit {
+  return {
     name: c?.name ?? '',
     pan: c?.pan_number ?? null,
     address: c?.address ?? null,
@@ -73,6 +71,13 @@ async function billInputs(inv: CommissionInvoiceRow, refs: Refs): Promise<{ line
     email: c?.email ?? null,
     bank: c?.bank_account_1 ?? null,
   }
+}
+
+/** Everything the PDF needs for a saved invoice. */
+async function billInputs(inv: CommissionInvoiceRow, refs: Refs): Promise<{ lines: CommissionLineRow[]; unit: BillUnit; party: BillParty }> {
+  const { data, error } = await supabase.from('commission_invoice_lines').select('*').eq('invoice_id', inv.id).order('sr_no')
+  if (error) throw error
+  const unit = unitOf(refs.companies.find((x) => x.id === inv.company_id))
   const list = inv.party_type === 'supplier' ? refs.suppliers : refs.buyers
   const id = inv.party_type === 'supplier' ? inv.supplier_id : inv.buyer_id
   const p = list.find((x) => x.id === id)
@@ -120,6 +125,7 @@ export default function CommissionInvoices() {
   const [editing, setEditing] = useState<CommissionInvoiceRow | null>(null)
   const [viewing, setViewing] = useState<CommissionInvoiceRow | null>(null)
   const [cancelling, setCancelling] = useState<CommissionInvoiceRow | null>(null)
+  const [previewing, setPreviewing] = useState<{ title: string; filename: string; blob: Blob | null; problem: string | null } | null>(null)
   const [reason, setReason] = useState('')
   const [cancelErr, setCancelErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -201,6 +207,24 @@ export default function CommissionInvoices() {
       setBanner({ kind: 'bad', text: errMessage(e, 'Could not make the PDF') })
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** Show the bill in a dialog: the stored copy when there is one; a cancelled bill is drawn again with a CANCELLED mark. */
+  async function preview(inv: CommissionInvoiceRow) {
+    setBanner(null)
+    if (inv.is_legacy) return
+    setPreviewing({ title: `Invoice ${inv.invoice_no}`, filename: `invoice_${inv.invoice_no}.pdf`, blob: null, problem: null })
+    try {
+      if (inv.pdf_path && inv.status !== 'cancelled') {
+        const { data } = await supabase.storage.from(BUCKET).download(inv.pdf_path)
+        if (data) { setPreviewing((p) => p && { ...p, blob: new Blob([data], { type: 'application/pdf' }) }); return }
+      }
+      const { lines, unit, party } = await billInputs(inv, refs)
+      const blob = await buildCommissionInvoicePdf(inv, lines, unit, party, inv.status === 'cancelled' ? 'CANCELLED' : undefined)
+      setPreviewing((p) => p && { ...p, blob })
+    } catch (e) {
+      setPreviewing((p) => p && { ...p, problem: errMessage(e, 'Could not make the document') })
     }
   }
 
@@ -341,6 +365,7 @@ export default function CommissionInvoices() {
                           label: 'Mark as pending', onSelect: () => void setStatus(x, 'pending'),
                           disabledReason: x.status === 'cancelled' ? 'This invoice is cancelled' : x.status === 'pending' ? 'Already pending' : null,
                         }] : []),
+                        { label: 'Preview', onSelect: () => void preview(x), disabledReason: x.is_legacy ? 'Old invoices have no PDF' : null },
                         { label: 'Download PDF', onSelect: () => void download(x), disabledReason: x.is_legacy ? 'Old invoices have no PDF' : null },
                         ...(canManage ? [{
                           label: 'Cancel invoice', tone: 'danger' as const,
@@ -388,11 +413,15 @@ export default function CommissionInvoices() {
           busy={busy}
           onClose={() => setViewing(null)}
           onDownload={() => void download(viewing)}
+          onPreview={() => void preview(viewing)}
           onPay={() => { const v = viewing; setViewing(null); setPaying(v) }}
           onEdit={() => { const v = viewing; setViewing(null); setEditing(v) }}
           onChanged={load}
           onCancel={() => { setCancelErr(null); setReason(''); setCancelling(viewing) }}
         />
+      )}
+      {previewing && (
+        <PdfPreview title={previewing.title} filename={previewing.filename} blob={previewing.blob} problem={previewing.problem} onClose={() => setPreviewing(null)} />
       )}
       {cancelling && (
         <ConfirmDialog
@@ -415,9 +444,9 @@ export default function CommissionInvoices() {
 
 /* ------------------------------------------------------------------ view */
 
-function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel, onPay, onEdit, onChanged }: {
+function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onPreview, onCancel, onPay, onEdit, onChanged }: {
   inv: CommissionInvoiceRow; refs: Refs; canManage: boolean; busy: boolean
-  onClose: () => void; onDownload: () => void; onCancel: () => void; onPay: () => void; onEdit: () => void; onChanged: () => Promise<void>
+  onClose: () => void; onDownload: () => void; onPreview: () => void; onCancel: () => void; onPay: () => void; onEdit: () => void; onChanged: () => Promise<void>
 }) {
   const [lines, setLines] = useState<CommissionLineRow[] | null>(null)
   const [pays, setPays] = useState<CommissionPaymentRow[] | null>(null)
@@ -453,6 +482,7 @@ function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel
       footer={
         <>
           <button className="btn ghost" type="button" onClick={onClose}>Close</button>
+          {!inv.is_legacy && <button className="btn" type="button" onClick={onPreview} disabled={busy}>Preview</button>}
           {!inv.is_legacy && <button className="btn" type="button" onClick={onDownload} disabled={busy}>Download PDF</button>}
           {canManage && !inv.is_legacy && inv.status !== 'cancelled' && <button className="btn" type="button" onClick={onEdit} disabled={busy}>Edit details</button>}
           {canManage && inv.status !== 'cancelled' && Number(inv.payment_pending) > 0 && <button className="btn" type="button" onClick={onPay} disabled={busy}>Record payment</button>}
@@ -479,12 +509,12 @@ function InvoiceView({ inv, refs, canManage, busy, onClose, onDownload, onCancel
           <div className="table-wrap" style={{ marginTop: 12 }}>
             <table>
               <thead>
-                <tr><th>SNo</th><th>{inv.party_type === 'supplier' ? 'Buyer' : 'Mill'}</th><th>Count</th><th>Invoice No.</th><th>Invoice Date</th><th className="right">Quantity</th><th className="right">Amount</th></tr>
+                <tr><th>SNo</th><th>{inv.party_type === 'supplier' ? 'Buyer' : 'Mill'}</th><th>Count</th><th>Entry No.</th><th>Invoice No.</th><th>Invoice Date</th><th className="right">Quantity</th><th className="right">Amount</th></tr>
               </thead>
               <tbody>
-                {!lines ? <tr><td colSpan={7} className="empty">Loading…</td></tr> : lines.map((l) => (
+                {!lines ? <tr><td colSpan={8} className="empty">Loading…</td></tr> : lines.map((l) => (
                   <tr key={l.id}>
-                    <td>{l.sr_no}</td><td>{l.counterparty ?? ''}</td><td>{l.count_label ?? ''}</td><td className="mono">{l.invoice_no ?? ''}</td>
+                    <td>{l.sr_no}</td><td>{l.counterparty ?? ''}</td><td>{l.count_label ?? ''}</td><td className="mono small">{l.entry_no ?? ''}</td><td className="mono">{l.invoice_no ?? ''}</td>
                     <td className="mono small">{l.invoice_date ? formatDate(l.invoice_date) : ''}</td>
                     <td className="right mono">{qtyText(l.quantity)} {l.uom ?? ''}</td><td className="right mono">{money(l.amount)}</td>
                   </tr>
@@ -718,8 +748,9 @@ function NewInvoice({ refs, onClose, onCreated }: {
   const [formErr, setFormErr] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [draft, setDraft] = useState<{ blob: Blob | null; problem: string | null } | null>(null)
 
-  const parties = partyType === 'supplier' ? refs.suppliers : partyType === 'buyer' ? refs.buyers : []
+  const parties =partyType === 'supplier' ? refs.suppliers : partyType === 'buyer' ? refs.buyers : []
   const party = parties.find((p) => p.id === partyId)
   const rateNum = num(rate)
   const overrideOk = (basis === '' && rate.trim() === '') || (basis !== '' && rateNum !== null && rateNum >= 0)
@@ -793,6 +824,37 @@ function NewInvoice({ refs, onClose, onCreated }: {
     setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   }
 
+  /** Draw the bill from the form as it stands, marked DRAFT with no invoice number. The database works the amounts out again on Generate. */
+  async function previewDraft() {
+    setSubmitted(true)
+    setFormErr(null)
+    if (Object.keys(errors).length > 0) return setFormErr('Fix the fields marked in red.')
+    if (chosen.length === 0) return setFormErr('Select at least one dispatch line.')
+    if (net < 0) return setFormErr('The net amount cannot be negative.')
+    setDraft({ blob: null, problem: null })
+    try {
+      const inv: CommissionInvoiceRow = {
+        id: '', invoice_no: 'DRAFT', invoice_date: invDate, company_id: companyId,
+        buyer_id: partyType === 'buyer' ? partyId : null, supplier_id: partyType === 'supplier' ? partyId : null, order_id: null,
+        party_type: partyType === '' ? null : partyType, period_from: from, period_to: to,
+        commission_basis: basis === '' ? null : (basis as CommissionInvoiceRow['commission_basis']), commission_value: basis === '' ? null : rateNum,
+        total_bags: bags, commission_total: total, add_amount: addN, deduct_amount: deductN, tds_amount: num(tds) ?? 0, round_off: num(roundOff) ?? 0,
+        net_amount: net, amount: net, party_note: note.trim() || null, remarks: remarks.trim() || null, document_no: docNo.trim() || null,
+        status: 'generated', pdf_path: null, sent_at: null, payment_mode: null, paid_amount: 0, payment_pending: net,
+        cancelled_at: null, cancel_reason: null, is_legacy: false, created_by: null, created_at: '',
+      }
+      const rows: CommissionLineRow[] = chosen.map((l, i) => ({
+        id: l.dispatch_id, invoice_id: '', dispatch_id: l.dispatch_id, order_id: l.order_id, sr_no: i + 1, entry_no: l.entry_no ?? null,
+        counterparty: l.counterparty, count_label: l.count_label, invoice_no: l.invoice_no, invoice_date: l.invoice_date, quantity: l.quantity, uom: l.uom,
+        total_weight: l.total_weight, value: l.value, basis: l.basis, rate: l.rate, amount: l.amount, active: true,
+      }))
+      const blob = await buildCommissionInvoicePdf(inv, rows, unitOf(refs.companies.find((c) => c.id === companyId)), { name: party?.name ?? '', address: party?.address ?? null }, 'DRAFT')
+      setDraft({ blob, problem: null })
+    } catch (e) {
+      setDraft({ blob: null, problem: errMessage(e, 'Could not make the preview') })
+    }
+  }
+
   async function create() {
     setSubmitted(true)
     setFormErr(null)
@@ -834,10 +896,12 @@ function NewInvoice({ refs, onClose, onCreated }: {
       footer={
         <>
           <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="btn" type="button" onClick={() => void previewDraft()} disabled={busy}>Preview</button>
           <button className="btn primary" type="button" onClick={() => void create()} disabled={busy}>{busy ? 'Creating…' : '✓ Generate invoice'}</button>
         </>
       }
     >
+      {draft && <PdfPreview title="Preview · draft invoice" filename="commission_invoice_draft.pdf" blob={draft.blob} problem={draft.problem} onClose={() => setDraft(null)} />}
       <ErrorBanner message={formErr} />
       <div className="form-grid">
         <Field id="ci-date" label="Date" required><input id="ci-date" type="date" value={invDate} onChange={(e) => setInvDate(e.target.value)} /></Field>
@@ -896,7 +960,7 @@ function NewInvoice({ refs, onClose, onCreated }: {
                 <th style={{ width: 32 }}>
                   <input type="checkbox" aria-label="Select all lines" checked={picked.size === lines.length} onChange={() => setPicked(picked.size === lines.length ? new Set() : new Set(lines.map((l) => l.dispatch_id)))} />
                 </th>
-                <th>SNo</th><th>Order</th><th>{partyType === 'supplier' ? 'Buyer' : 'Mill'}</th><th>Count</th><th>Invoice No.</th><th>Invoice Date</th>
+                <th>SNo</th><th>Order</th><th>Entry No.</th><th>{partyType === 'supplier' ? 'Buyer' : 'Mill'}</th><th>Count</th><th>Invoice No.</th><th>Invoice Date</th>
                 <th className="right">Quantity</th><th>Commission</th><th className="right">Amount</th>
               </tr>
             </thead>
@@ -904,7 +968,7 @@ function NewInvoice({ refs, onClose, onCreated }: {
               {lines.map((l, i) => (
                 <tr key={l.dispatch_id}>
                   <td><input type="checkbox" aria-label={`Select line ${i + 1}`} checked={picked.has(l.dispatch_id)} onChange={() => toggle(l.dispatch_id)} /></td>
-                  <td>{i + 1}</td><td className="mono small">{l.order_no}</td><td>{l.counterparty ?? ''}</td><td>{l.count_label ?? ''}</td>
+                  <td>{i + 1}</td><td className="mono small">{l.order_no}</td><td className="mono small">{l.entry_no ?? ''}</td><td>{l.counterparty ?? ''}</td><td>{l.count_label ?? ''}</td>
                   <td className="mono">{l.invoice_no ?? ''}</td><td className="mono small">{l.invoice_date ? formatDate(l.invoice_date) : ''}</td>
                   <td className="right mono">{qtyText(l.quantity)} {l.uom ?? ''}</td><td className="small">{commTerms(l.basis, l.rate)}</td>
                   <td className="right mono">{money(l.amount)}</td>

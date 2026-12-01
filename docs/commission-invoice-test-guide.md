@@ -67,6 +67,8 @@ Sample data in the local copy: Business Unit "Kaarthika Commission Agencies"; bu
 
 **7e. Edit details and export.** Actions > Edit details on a live invoice: change Document No, Text and Remarks and save. The register shows the new Document No; when you changed the Text, the downloaded PDF shows it under the party's address. Cancelled and old invoices cannot be edited. Then click "Export N as CSV" in the toolbar and check that the file has one row per invoice shown (search and filters apply) and the columns listed in `commission-invoice-register.md`.
 
+**7f. Preview and entry numbers.** In the create form the dispatch lines list an Entry No. (DSP-...). Click **Preview** (beside Generate invoice): a window shows the draft bill with a faint DRAFT mark and "INVOICE NO. DRAFT"; Esc closes only the window. After generating, Actions > **Preview** (and the Preview button in the invoice view) shows the stored bill; the PDF prints each entry's number under the invoice number. Cancel an invoice and preview it: the bill carries a CANCELLED mark.
+
 **8. Status.** Actions > **Mark as sent**: status chip Sent. Actions > **Mark as pending**: chip Pending. Open the invoice: Status shows "Sent on <date>" after marking sent.
 
 **9. Open and remove a payment.** Actions > Open. The Payments section lists the receipts. Click **Remove** on one: collected and pending update.
@@ -86,11 +88,11 @@ Sample data in the local copy: Business Unit "Kaarthika Commission Agencies"; bu
 cd C:\crmplus\crmplus\supabase\tests\local-harness
 node commission-invoice.mjs
 ```
-Expect `112 passed, 0 failed`. Also `cd C:\crmplus\crmplus; npx tsc -b; npm run build`.
+Expect `121 passed, 0 failed`. Also `cd C:\crmplus\crmplus; npx tsc -b; npm run build`.
 
 ## D. Test on production (after you apply the migration)
 1. Back up the database.
-2. Run `supabase/migrations/20261125170000_commission_invoice_register.sql` in the Supabase SQL editor (re-runnable). Check: `select to_regclass('public.commission_invoice_lines'), to_regclass('public.commission_invoice_payments');` both not null.
+2. Run `supabase/migrations/20261125170000_commission_invoice_register.sql` and then `supabase/migrations/20261201160000_commission_invoice_line_entry_no.sql` in the Supabase SQL editor (both re-runnable). Check: `select to_regclass('public.commission_invoice_lines'), to_regclass('public.commission_invoice_payments');` both not null.
 3. Optional, to continue monday's numbering: `update public.commission_invoice_counter set last_no = <last monday number> where id = 1;`
 4. Deploy the app, open Commission Invoices: the 3 old per-order invoices show as "Old, per order".
 5. Production dispatch lines have no commission terms yet, so the create form may show nothing to bill. Open an order, give it commission terms, add a dispatch entry, then repeat steps 2 to 12 above with that order's Business Unit and party.

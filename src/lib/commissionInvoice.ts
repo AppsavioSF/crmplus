@@ -104,6 +104,8 @@ export interface CommissionLineRow {
   dispatch_id: string
   order_id: string
   sr_no: number
+  /** the dispatch entry's number (DSP-2026-0010); absent before the database is updated */
+  entry_no?: string | null
   counterparty: string | null
   count_label: string | null
   invoice_no: string | null
@@ -123,6 +125,7 @@ export interface CandidateLine {
   dispatch_id: string
   order_id: string
   order_no: string
+  entry_no?: string | null
   party_id: string
   party_name: string | null
   counterparty: string | null

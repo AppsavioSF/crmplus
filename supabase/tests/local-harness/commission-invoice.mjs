@@ -5,6 +5,7 @@ import fs from 'node:fs'
 
 const db = new PGlite()
 const mig = fs.readFileSync(new URL('../../migrations/20261125170000_commission_invoice_register.sql', import.meta.url), 'utf8')
+const mig2 = fs.readFileSync(new URL('../../migrations/20261201160000_commission_invoice_line_entry_no.sql', import.meta.url), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, cond, extra = '') => { if (cond) { pass++; console.log('PASS', name) } else { fail++; console.log('FAIL', name, extra) } }
 const q = async (sql) => (await db.query(sql)).rows
@@ -35,7 +36,7 @@ create table public.orders (id uuid primary key default gen_random_uuid(), order
   buyer_comm_basis text, buyer_comm_value numeric, supplier_comm_basis text, supplier_comm_value numeric, commission_type text, commission_value numeric, tentative_dispatch_date date, invoice_date date);
 create table public.order_dispatches (id uuid primary key default gen_random_uuid(), order_id uuid references public.orders(id), dispatch_date date default current_date, quantity numeric,
   invoice_no text, mill_invoice_no text, mill_invoice_date date, invoice_date date, entry_value numeric, total_weight numeric, buyer_commission numeric, supplier_commission numeric,
-  transporter_invoice_no text, transport_id uuid, vehicle_no text);
+  transporter_invoice_no text, transport_id uuid, vehicle_no text, dispatch_no text);
 create table public.order_transports (id uuid primary key default gen_random_uuid(), kind text, freight_amount numeric);
 create table public.order_payments (id uuid primary key default gen_random_uuid(), order_id uuid, kind text, amount numeric);
 create sequence public.cinv_seq;
@@ -102,6 +103,8 @@ await db.exec(`insert into commission_invoices(order_id, buyer_id, supplier_id, 
 // ---- run the migration (twice: it must be re-runnable)
 let err = await fails(mig); ok('migration runs', err === null, err)
 err = await fails(mig); ok('migration runs a second time', err === null, err)
+err = await fails(mig2); ok('entry-number migration runs', err === null, err)
+err = await fails(mig2); ok('entry-number migration runs a second time', err === null, err)
 ok('legacy invoice is marked legacy', (await q(`select is_legacy from commission_invoices where order_id='${O2}'`))[0].is_legacy === true)
 ok('legacy number kept', (await q(`select invoice_no from commission_invoices where order_id='${O2}'`))[0].invoice_no.startsWith('CINV-'))
 
@@ -399,6 +402,25 @@ ok('a party whose orders have no commission terms is not offered without a manua
 const mr = await q(`select party_id, lines::int n from commission_billable_parties('${C2}', 'buyer', 'pct', 1) where party_id='${B5}'`)
 ok('with a manual rate (1%) the same party is offered, its line worth 1,000', mr.length === 1 && mr[0].n === 1, JSON.stringify(mr))
 ok('and its line is billed at that rate', Number((await q(`select amount from commission_candidate_lines('${C2}', 'buyer', '${B5}', '2026-11-01', '2026-11-30', 'pct', 1)`))[0].amount) === 1000)
+
+// the dispatch entry number (DSP-...) is kept on every line, also when the entries have no invoice number
+const B6 = await id(`insert into buyer_master(name) values ('Buyer Entry No') returning id`)
+const O12 = await id(`insert into orders(order_no, buyer_id, supplier_id, company_id, count_id, quantity, uom, buyer_comm_basis, buyer_comm_value) values ('ORD-12', '${B6}', '${S1}', '${C2}', '${CNT}', 10, 'BAGS', 'pct', 1) returning id`)
+const E1 = await id(`insert into order_dispatches(order_id, quantity, invoice_date, entry_value, total_weight, dispatch_no) values ('${O12}', 6, '2026-11-12', 60000, 300, 'DSP-T-0001') returning id`)
+const E2 = await id(`insert into order_dispatches(order_id, quantity, invoice_date, entry_value, total_weight, dispatch_no) values ('${O12}', 4, '2026-11-12', 40000, 200, 'DSP-T-0002') returning id`)
+const ec = await q(`select dispatch_id, entry_no, invoice_no from commission_candidate_lines('${C2}', 'buyer', '${B6}', '2026-11-01', '2026-11-30') order by entry_no`)
+ok('the candidate list returns the entry number of each line', ec.length === 2 && ec[0].entry_no === 'DSP-T-0001' && ec[1].entry_no === 'DSP-T-0002' && ec[0].invoice_no === null, JSON.stringify(ec))
+const eInv = (await q(`select public.create_commission_invoice('${JSON.stringify({ company_id: C2, party_type: 'buyer', party_id: B6, period_from: '2026-11-01', period_to: '2026-11-30', dispatch_ids: [E1, E2] })}'::jsonb) as id`))[0].id
+const el = await q(`select sr_no, entry_no from commission_invoice_lines where invoice_id='${eInv}' order by sr_no`)
+ok('the invoice lines keep the entry numbers, so two lines without an invoice no. can be told apart', el.length === 2 && el[0].entry_no === 'DSP-T-0001' && el[1].entry_no === 'DSP-T-0002', JSON.stringify(el))
+// lines made before the migration get their number from the entry
+await db.exec(`update commission_invoice_lines set entry_no = null where invoice_id='${eInv}'`)
+await db.exec(mig2)
+ok('older lines get the entry number from their dispatch entry', (await q(`select count(*)::int n from commission_invoice_lines where invoice_id='${eInv}' and entry_no is not null`))[0].n === 2)
+// the number is a snapshot: it stays when the entry is removed after a cancel
+await db.exec(`select public.cancel_commission_invoice('${eInv}', 'test')`)
+await db.exec(`delete from order_dispatches where id = '${E2}'`)
+ok('the number stays on the line when its entry is removed', (await q(`select count(*)::int n from commission_invoice_lines where invoice_id='${eInv}' and entry_no = 'DSP-T-0002'`))[0].n === 1)
 
 // RLS: a user without permission sees no lines
 await as(clerk)

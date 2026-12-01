@@ -8,7 +8,7 @@ One **commission invoice** per Business Unit and **party** (Buyer or Supplier) f
 Screen: **Commission Invoices** (menu CRM > Commission Invoices, route `/commission-invoices`).
 - Create: Business Unit, Party Type, party, Invoice From / To dates; the dispatch lines of that party that are not yet billed to that party are listed and ticked; optional manual Commission Type + Value (replaces each line's own commission, like monday); Add, Deduct, TDS, Round Off, Text, Remarks; Total, Net Amount, Total Bags and the amount in words update live.
 - On Generate: the database checks everything again, numbers the invoice and saves the lines; the browser draws the "BROKERAGE BILL" PDF, stores it in the private `commission-invoices` bucket and downloads it.
-- Register actions: Open (lines, totals and payments), **Edit details**, Download PDF (the stored copy, or drawn again), Record payment, Mark as sent, Mark as pending, Cancel invoice (reason required; frees the lines; its delivery task is cancelled; refused when payment is already recorded).
+- Register actions: Open (lines, totals and payments), **Edit details**, **Preview** (the bill in a window), Download PDF (the stored copy, or drawn again), Record payment, Mark as sent, Mark as pending, Cancel invoice (reason required; frees the lines; its delivery task is cancelled; refused when payment is already recorded).
 - Columns follow monday's board: Invoice No, Date, Party Type, Party, Business Unit, Invoice From/To, Commission, Total Bags, Total, Add, Deduct, TDS, Net Amount, Round Off, **Payment Collected, Payment Pending, Mode of Payment, Status**. Filters: party type, status, payment (nothing collected / part paid / fully paid), business unit.
 
 ## Status and payments (monday: Status, Mode of Payment, Partial Payment, Payment Pending)
@@ -50,6 +50,13 @@ Differences:
 - **Edit details** changes the free-text fields of a live invoice: Document No, Text (printed under the party's address) and Remarks. When the Text changes the stored PDF is drawn again. Amounts, dates, party and lines never change after generation: cancel the invoice and make a new one. Cancelled and old per-order invoices cannot be edited; it needs `order.manage`.
 - **Export N as CSV** (toolbar) downloads the rows currently shown (after search and filters) with: invoice no., date, party type, party, business unit, from / to dates, commission type and value, total bags, total, add, deduct, TDS, net amount, round off, payment collected, payment pending, payment status, mode of payment, document no., person, status, text, remarks, cancel reason.
 
+## Preview and entry numbers
+- **Preview** shows the bill inside the app (a window with the PDF, Download PDF and Open in new tab). It is in the register's Actions menu, in the invoice view's footer, and in the create form beside Generate invoice.
+  - From the register or the invoice view it shows the stored PDF, or draws it again when there is none. A cancelled invoice is drawn again with a faint CANCELLED mark.
+  - From the create form it draws a **DRAFT** (invoice no. "DRAFT", faint DRAFT mark) from the form as it stands. The amounts are worked out in the browser; the database works them out again on Generate, so the draft is a close look, not the final copy.
+  - Esc closes only the preview, not the form underneath. On phones, where a browser may not show a PDF in a page, use Open in new tab.
+- **Entry No.** (DSP-2026-0010): every line keeps the number of the dispatch entry it bills (`commission_invoice_lines.entry_no`, a snapshot that stays if the entry is removed after a cancel). It is a column in the create form and in the invoice view, and the PDF prints it under the invoice number. It tells apart entries that have no mill invoice number. Lines are numbered by date, order, then entry number. Whole-item Fully Dispatch entries and every Partially Dispatch sub-item are each one line; Cancel and Return entries are never billed (as on monday). Needs `supabase/migrations/20261201160000_commission_invoice_line_entry_no.sql`.
+
 ## Rules
 - Commission per line: Percentage = line value x rate / 100; BAG = rate x quantity; KG = rate x total weight (database function `trade_commission`). The line's own commission is used unless a manual type and value are given. Each line is rounded to 2 decimals.
 - Net Amount = Total + Add - Deduct (must not be negative). Round Off and TDS are stored and printed, not applied (as in monday).
@@ -78,12 +85,12 @@ Differences:
 
 ## Apply
 0. Run the Dispatch and Billing migrations first (they are older in the folder, so the normal order does it): `20261125100000` and `20261125110000`. The commission script comes after them on purpose: those two redefine `order_close_status` and `billing_dispatch_dashboard`, and the commission script puts its invoice rules back into them.
-1. Back up, then run `supabase/migrations/20261125170000_commission_invoice_register.sql` in the SQL editor (re-runnable, deletes nothing).
+1. Back up, then run `supabase/migrations/20261125170000_commission_invoice_register.sql` and then `supabase/migrations/20261201160000_commission_invoice_line_entry_no.sql` in the SQL editor (both re-runnable, delete nothing).
 2. Deploy the app.
 3. Optional: set the starting number (above).
 
 ## Tests
-`supabase/tests/local-harness/commission-invoice.mjs` (in-memory PostgreSQL, stand-in tables shaped like the live schema): 115 checks pass: numbering, eligibility, double billing refused, override rate, totals, delivery task for buyer and supplier, cancel (and freeing the lines), order-close picture, pending list, payments (part and full, every refusal, delete, last mode, old invoices), status changes, permissions, row-level security, migration re-run. Run: `cd supabase/tests/local-harness && node commission-invoice.mjs`.
+`supabase/tests/local-harness/commission-invoice.mjs` (in-memory PostgreSQL, stand-in tables shaped like the live schema): 121 checks pass: numbering, eligibility, double billing refused, override rate, totals, delivery task for buyer and supplier, cancel (and freeing the lines), order-close picture, pending list, payments (part and full, every refusal, delete, last mode, old invoices), status changes, permissions, row-level security, migration re-run. Run: `cd supabase/tests/local-harness && node commission-invoice.mjs`.
 
 Also tried in the browser against a local Docker copy of the schema (all 42 migrations loaded): create (buyer and supplier), stored PDF, record payment (with the validation messages), mark as sent, open, remove payment, cancel.
 
