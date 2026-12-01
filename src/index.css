@@ -2080,3 +2080,7 @@ input.mono::placeholder, textarea.mono::placeholder { font-family: var(--body); 
   .modal-foot .btn { min-width: 0; flex: 0 1 auto; padding-left: 10px; padding-right: 10px; white-space: nowrap; font-size: 13px; }
   .modal-foot .btn.primary, .modal-foot .btn.danger { flex: 1 1 auto; }
 }
+
+/* ---- an item sent whole as Fully Dispatch: its details on the item, not a sub-item ---- */
+.whole-dispatch { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; background: var(--surface-2); }
+.whole-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }

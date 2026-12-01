@@ -7,8 +7,9 @@
  *  it and fixed. Here the team adds the billing (invoice, CGST, insurance,
  *  add / deduct, round off) and transport details, starts dispatch, and records
  *  dispatch entries (monday subitems), each with its own weight, value,
- *  commission and total. The status follows the dispatches:
- *  Draft -> In Progress -> Partially Dispatch -> Fully Dispatch (or Return / Cancel).
+ *  commission and total. The item's status is one of three, and is its table:
+ *  Draft -> In Progress -> Fully Dispatch (nothing left to send). Its sub-items carry their own status:
+ *  Partially Dispatch, Cancel or Return. Fully Dispatch chosen up front sends the whole item with no sub-item.
  *
  *  The data lives in `orders` / `order_dispatches`, so the task screens
  *  (pending dispatches, mill invoices, transport, collections, commission bills)
@@ -32,7 +33,7 @@ import { cell } from '../components/board/mirrors'
 import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
 import {
-  COMM_BASES, DNB_GROUPS, dnbGroup, dispatchStatus, inr, rateText, saleTypeLabel, transportTypeLabel, uomLabel,
+  COMM_BASES, DNB_GROUPS, SUBITEM_STATUSES, dnbGroup, dispatchStatus, inr, rateText, saleTypeLabel, transportTypeLabel, uomLabel,
 } from '../lib/deals'
 import { formatShortDate } from '../lib/format'
 
@@ -71,6 +72,8 @@ export default function DispatchAndBilling() {
   const [tab, setTab] = useState<'table' | 'duplicates'>('table')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  /** items that have a sub-item of this status (Partially Dispatch, Cancel, Return); only those sub-items are listed */
+  const [subFilter, setSubFilter] = useState('')
   const [ownerFilter, setOwnerFilter] = useStoredState('dnb.owner', '')
   const [view, setView] = useStoredState<'table' | 'kanban'>('dnb.view', 'table')
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
@@ -133,28 +136,25 @@ export default function DispatchAndBilling() {
     }
   }, [openId, rows, setParams])
 
-  // the sub-items of an item: its dispatch, cancel and return entries in the order they were made
+  // the sub-items of an item: its Partially Dispatch, Cancel and Return entries in the order they were made. Every dispatch
+  // entry is Partially Dispatch, even when the parts add up to the whole; the item sent whole (Fully Dispatch) has none.
   const subsByOrder = useMemo(() => {
     const m = new Map<string, SubEntry[]>()
     const push = (id: string, e: SubEntry) => m.set(id, [...(m.get(id) ?? []), e])
-    const qtyOf = new Map((rows ?? []).map((o) => [o.id, o.quantity]))
-    const running = new Map<string, number>()
     for (const d of dispatches) {
-      const total = (running.get(d.order_id) ?? 0) + d.quantity
-      running.set(d.order_id, total)
-      // the entry that brings dispatched + cancelled up to the quantity is the Fully Dispatch one
-      const cancelledBy = adjustments.filter((a) => a.order_id === d.order_id && a.kind === 'cancel' && a.created_at <= d.created_at).reduce((n, a) => n + a.quantity, 0)
-      push(d.order_id, { id: d.id, at: d.created_at, no: d.dispatch_no, status: total + cancelledBy >= (qtyOf.get(d.order_id) ?? Infinity) ? 'full' : 'partial', qty: d.quantity, date: d.dispatch_date, invoiceNo: d.invoice_no, invoiceDate: d.invoice_date, d })
+      if (d.whole_item) continue
+      push(d.order_id, { id: d.id, at: d.created_at, no: d.dispatch_no, status: 'partial', qty: d.quantity, date: d.dispatch_date, invoiceNo: d.invoice_no, invoiceDate: d.invoice_date, d })
     }
     for (const a of adjustments) push(a.order_id, { id: a.id, at: a.created_at, no: a.entry_no, status: a.kind, qty: a.quantity, date: a.entry_date, invoiceNo: a.invoice_no, invoiceDate: a.invoice_date, d: null })
     for (const list of m.values()) list.sort((x, y) => x.at.localeCompare(y.at))
     return m
-  }, [dispatches, adjustments, rows])
+  }, [dispatches, adjustments])
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (rows ?? []).filter(
       (x) =>
         (!statusFilter || dnbGroup(x) === statusFilter) &&
+        (!subFilter || (subsByOrder.get(x.id) ?? []).some((e) => e.status === subFilter)) &&
         (!ownerFilter || x.person_id === ownerFilter) &&
         (!q ||
         x.order_no.toLowerCase().includes(q) ||
@@ -166,7 +166,8 @@ export default function DispatchAndBilling() {
         (countName.get(x.count_id) ?? '').toLowerCase().includes(q) ||
         (x.vehicle_no ?? '').toLowerCase().includes(q)),
     )
-  }, [rows, search, statusFilter, ownerFilter, scs, buyerName, supplierName, countName])
+  }, [rows, search, statusFilter, subFilter, subsByOrder, ownerFilter, scs, buyerName, supplierName, countName])
+  const subsShown = (id: string) => (subsByOrder.get(id) ?? []).filter((e) => !subFilter || e.status === subFilter)
 
   async function startDispatch(x: Order) {
     setBanner(null)
@@ -180,10 +181,11 @@ export default function DispatchAndBilling() {
     if (!cancelling) return
     setCancelBusy(true)
     setCancelError(null)
-    const { data, error } = await supabase.from('orders').update({ status: 'cancelled' }).eq('id', cancelling.id).select('id')
+    // adds a Cancel sub-item for the whole quantity; the item becomes Fully Dispatch
+    const { error } = await supabase.rpc('cancel_dispatch_item', { p_order: cancelling.id, p_reason: null })
     setCancelBusy(false)
-    if (error || !data || data.length === 0) return setCancelError(error ? errMessage(error, 'Could not cancel this item') : 'Your account cannot change this item.')
-    setBanner({ kind: 'ok', text: `${cancelling.order_no} cancelled.` })
+    if (error) return setCancelError(errMessage(error, 'Could not cancel this item'))
+    setBanner({ kind: 'ok', text: `${cancelling.order_no} cancelled: a Cancel entry was added and the item is Fully Dispatch.` })
     setCancelling(null)
     await load()
   }
@@ -246,9 +248,11 @@ export default function DispatchAndBilling() {
       const draft = x.status === 'draft' || x.status === 'confirmed'
       // as on monday: choosing a status adds a sub-item (a dispatch, cancel or return entry) and moves the item on
       const left = x.returned_qty > 0 ? 0 : Math.max(x.quantity - x.dispatched_qty - x.cancelled_qty, 0)
+      // Fully Dispatch sends the whole item in one go: only before anything is dispatched or cancelled
+      const untouched = x.dispatched_qty === 0 && x.cancelled_qty === 0 && x.returned_qty === 0
       const options = !canManage ? [] : [
         ...((open || draft) && left > 0 ? [{ value: 'partial', label: 'Partially Dispatch', tone: 'green' }] : []),
-        ...((open || draft) && left > 0 ? [{ value: 'full', label: 'Fully Dispatch', tone: 'blue' }] : []),
+        ...((open || draft) && left > 0 && untouched ? [{ value: 'full', label: 'Fully Dispatch', tone: 'blue' }] : []),
         ...(open && left > 0 ? [{ value: 'cancel', label: 'Cancel', tone: 'orange' }] : []),
         ...(open && x.dispatched_qty - x.returned_qty > 0 ? [{ value: 'return', label: 'Return', tone: 'red' }] : []),
       ]
@@ -326,6 +330,10 @@ export default function DispatchAndBilling() {
           <option value="">All statuses</option>
           {DNB_GROUPS.map((g) => (<option key={g.value} value={g.value}>{g.label}</option>))}
         </select>
+        <select aria-label="Filter by sub-item status" value={subFilter} onChange={(e) => setSubFilter(e.target.value)}>
+          <option value="">All sub-items</option>
+          {SUBITEM_STATUSES.map((g) => (<option key={g.value} value={g.value}>With {g.label}</option>))}
+        </select>
         <select aria-label="Owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
           <option value="">All owners</option>
           {me && <option value={me.id}>My items</option>}
@@ -354,8 +362,8 @@ export default function DispatchAndBilling() {
         onOpen={(x) => setDetails(x)}
         rowOpens={false}
         expandable={{
-          count: (x) => subsByOrder.get(x.id)?.length ?? 0,
-          subRows: (x) => (subsByOrder.get(x.id) ?? []).map((e) => ({ key: e.id, cell: (col) => subCell(x, e, col.key, { buyer: buyerName.get(x.buyer_id) ?? '—', supplier: supplierName.get(x.supplier_id) ?? '—', count: countName.get(x.count_id) ?? '—', transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '—' : '—', people: personName }) })),
+          count: (x) => subsShown(x.id).length,
+          subRows: (x) => subsShown(x.id).map((e) => ({ key: e.id, cell: (col) => subCell(x, e, col.key, { buyer: buyerName.get(x.buyer_id) ?? '—', supplier: supplierName.get(x.supplier_id) ?? '—', count: countName.get(x.count_id) ?? '—', transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '—' : '—', people: personName }) })),
         }}
         view={view}
         emptyText={tab === 'duplicates' ? 'No duplicate invoice numbers.' : rows.length === 0 ? 'Nothing yet. An item is made when a Sales Confirmation moves to Send with Delivery Info.' : 'No item matches.'}
@@ -435,7 +443,7 @@ export default function DispatchAndBilling() {
 
       {cancelling && (
         <ConfirmDialog title={`Cancel ${cancelling.order_no}?`} confirmLabel="Cancel item" busy={cancelBusy} error={cancelError} onConfirm={() => void cancelItem()} onClose={() => setCancelling(null)}>
-          Its Sales Confirmation can then be cancelled or used again. This cannot be undone.
+          A Cancel entry is added for its whole quantity and the item becomes Fully Dispatch. Its Sales Confirmation can then be cancelled or used again. This cannot be undone.
         </ConfirmDialog>
       )}
     </>
@@ -460,7 +468,8 @@ function subCell(o: Order, e: SubEntry, key: string, ctx: SubCtx): ReactNode {
     case 'buyer': return faint(ctx.buyer)
     case 'supplier': return faint(ctx.supplier)
     case 'count': return faint(ctx.count)
-    case 'qty': return <span>{inr(e.qty)} {uomLabel(o.uom)}</span>
+    // against the item's +quantity: Partially Dispatch -, Return +, Cancel - (a finished item balances to 0)
+    case 'qty': return <span className="mono">{e.status === 'return' ? '+' : '−'}{inr(e.qty)} {uomLabel(o.uom)}</span>
     case 'rate': return o.final_rate === null ? null : faint(`₹${rateText(o.final_rate)}`)
     case 'bag': return d ? num(o.bag_weight) : null
     case 'weight': return d ? num(d.total_weight) : null

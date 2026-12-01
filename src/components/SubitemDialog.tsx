@@ -1,5 +1,6 @@
-/** The form behind a status choice on a Dispatch and Billing item: Partially Dispatch, Cancel or Return each add an entry
- *  (a sub-item), with the move monday makes for it. Used from the board and from the item's details. */
+/** The form behind a status choice on a Dispatch and Billing item. Partially Dispatch, Cancel and Return each add an entry
+ *  (a sub-item). Fully Dispatch sends the whole item in one go and adds no sub-item: it is only offered before anything is
+ *  dispatched or cancelled. Used from the board and from the item's details. */
 
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -13,11 +14,13 @@ export const SUB_LABEL = { partial: 'Partially Dispatch', full: 'Fully Dispatch'
 const num = (v: string) => { const n = Number(v.replace(/,/g, '')); return v.trim() === '' || !Number.isFinite(n) ? null : n }
 
 
-/** Adds the sub-item behind a status choice, with the automation monday runs for it:
- *  Draft -> Partially Dispatch starts the item (In Progress); Cancel and Return finish it (Fully Dispatch). */
+/** Records a choice. A dispatch on a Draft item starts it (In Progress). The item becomes Fully Dispatch once nothing is
+ *  left to send (all sent, the rest cancelled) or a Return is added; until then it stays In Progress. */
 export function SubitemDialog({ order, kind, onClose, onDone }: { order: Order; kind: SubKind; onClose: () => void; onDone: (text: string) => void | Promise<void> }) {
   const today = new Date().toISOString().slice(0, 10)
   const left = order.returned_qty > 0 ? 0 : Math.max(order.quantity - order.dispatched_qty - order.cancelled_qty, 0)
+  // the whole item can go as Fully Dispatch only while nothing is dispatched or cancelled yet
+  const canWhole = order.dispatched_qty === 0 && order.cancelled_qty === 0 && order.returned_qty === 0 && left > 0
   const returnableNow = Math.max(order.dispatched_qty - order.returned_qty, 0)
   const startQty = (k: SubKind) => (k === 'partial' ? '' : String(k === 'return' ? returnableNow : left))
   const [which, setWhich] = useState<SubKind>(kind)
@@ -42,7 +45,8 @@ export function SubitemDialog({ order, kind, onClose, onDone }: { order: Order; 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const q = Number(qty.replace(/,/g, ''))
-  const bad = !Number.isFinite(q) || q <= 0 || q > limit
+  // a Cancel is always for everything still left
+  const bad = !Number.isFinite(q) || q <= 0 || q > limit || (which === 'full' && (!canWhole || q !== order.quantity)) || (which === 'cancel' && q !== left)
   const started = order.status === 'open_for_execution'
   const label = SUB_LABEL[which]
 
@@ -55,7 +59,7 @@ export function SubitemDialog({ order, kind, onClose, onDone }: { order: Order; 
       if (error || !data || data.length === 0) { setBusy(false); return setErr(error ? errMessage(error, 'Could not start dispatch') : 'Your account cannot change this item.') }
     }
     const row: Record<string, unknown> = isDispatch
-      ? { order_id: order.id, quantity: q, dispatch_date: date, invoice_no: invNo.trim() || null, invoice_date: invNo.trim() ? invDate : null, vehicle_no: vehicle.trim() || null,
+      ? { order_id: order.id, quantity: q, dispatch_date: date, whole_item: which === 'full', invoice_no: invNo.trim() || null, invoice_date: invNo.trim() ? invDate : null, vehicle_no: vehicle.trim() || null,
           // the entry's Invoice No. is the mill's invoice: it fills the item's Mill Invoice Delivery task (automation)
           mill_invoice_no: invNo.trim() || null, mill_invoice_date: invNo.trim() ? invDate : null,
           dc_no: dc.trim() || null, delivery_date: delDate || null, transport_type: tt || null, lr_no: lr.trim() || null,
@@ -64,20 +68,26 @@ export function SubitemDialog({ order, kind, onClose, onDone }: { order: Order; 
     const { error } = await supabase.from(isDispatch ? 'order_dispatches' : 'order_dispatch_adjustments').insert(row)
     setBusy(false)
     if (error) return setErr(errMessage(error, 'Could not add the entry'))
-    await onDone(`${order.order_no}: ${label} entry added.`)
+    await onDone(which === 'full' ? `${order.order_no}: Fully Dispatch recorded.` : `${order.order_no}: ${label} entry added.`)
   }
 
   return (
     <Modal
       title={`${order.order_no} · ${label}`}
-      description={isDispatch ? (which === 'full' ? 'Sends everything that is left in one entry. The item becomes Fully Dispatch.' : 'Adds a dispatch entry. The item moves to In Progress.') : 'Adds an entry and makes the item Fully Dispatch.'}
+      description={which === 'full'
+        ? 'Sends the whole item in one go. No sub-item is added: the details below are kept on the item, which becomes Fully Dispatch.'
+        : which === 'partial'
+          ? 'Adds a Partially Dispatch sub-item. The item stays In Progress until nothing is left to send, then it becomes Fully Dispatch.'
+          : which === 'cancel'
+            ? `Cancels everything still left to send (${inr(left)} ${uomLabel(order.uom)}). The item becomes Fully Dispatch.`
+            : `Adds a Return sub-item (+). A Cancel (−) for the open balance is added with it: ${left > 0 ? `the ${inr(left)} ${uomLabel(order.uom)} never sent plus ` : ''}the quantity returned. The item becomes Fully Dispatch and balances to 0.`}
       size="md"
       portal
       onClose={onClose}
       footer={(
         <>
           <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Close</button>
-          <button className="btn primary" type="button" onClick={() => void save()} disabled={busy || bad}>{busy ? 'Adding…' : `Add ${label} entry`}</button>
+          <button className="btn primary" type="button" onClick={() => void save()} disabled={busy || bad}>{busy ? 'Saving…' : which === 'full' ? 'Record Fully Dispatch' : `Add ${label} entry`}</button>
         </>
       )}
     >
@@ -86,14 +96,18 @@ export function SubitemDialog({ order, kind, onClose, onDone }: { order: Order; 
         <label className="field"><span>Status</span>
           <select value={which} onChange={(e) => { const w = e.target.value as SubKind; setWhich(w); setQty(startQty(w)) }}>
             {(left > 0 || kind === 'partial') && <option value="partial">Partially Dispatch</option>}
-            {left > 0 && <option value="full">Fully Dispatch</option>}
+            {(canWhole || kind === 'full') && <option value="full">Fully Dispatch</option>}
             {started && left > 0 && <option value="cancel">Cancel</option>}
             {started && returnable > 0 && <option value="return">Return</option>}
           </select>
         </label>
         <label className="field"><span>Quantity ({uomLabel(order.uom)}) *</span>
-          <input className="mono" inputMode="decimal" value={qty} readOnly={which === 'full'} onChange={(e) => setQty(e.target.value)} autoFocus />
-          <small className="muted">{which === 'full' ? `All that is left: ${inr(limit)} ${uomLabel(order.uom)}.` : `Up to ${inr(limit)} ${uomLabel(order.uom)}.`}</small>
+          <input className="mono" inputMode="decimal" value={qty} readOnly={which === 'full' || which === 'cancel'} onChange={(e) => setQty(e.target.value)} autoFocus />
+          <small className="muted">{which === 'full'
+            ? (canWhole ? `The whole quantity: ${inr(order.quantity)} ${uomLabel(order.uom)}.` : 'Something is already dispatched or cancelled, so the item cannot go whole. Use Partially Dispatch.')
+            : which === 'cancel'
+              ? `Everything still left: ${inr(left)} ${uomLabel(order.uom)}.`
+              : `Up to ${inr(limit)} ${uomLabel(order.uom)}.`}</small>
         </label>
         <label className="field"><span>{isDispatch ? 'Dispatch Date' : 'Date'}</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="field"><span>Invoice No.</span><input value={invNo} onChange={(e) => setInvNo(e.target.value)} /></label>

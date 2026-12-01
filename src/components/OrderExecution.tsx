@@ -1,6 +1,8 @@
-/** The dispatch part of a Dispatch and Billing item that has started: its entries (partial dispatch, fully dispatch, cancel,
- *  return) and the commission invoice. The item is Fully Dispatch once dispatched and cancelled quantity add up to its
- *  quantity (or a return is recorded); there is no separate closing step. */
+/** The dispatch part of a Dispatch and Billing item that has started: its entries (Partially Dispatch, Cancel, Return) and
+ *  the commission invoice. Fully Dispatch sends the whole item in one go before anything else is recorded: it is not a
+ *  sub-item, its details show on the item. Every other dispatch is a Partially Dispatch entry, even when the parts add up
+ *  to the whole. The item's own status is only Draft, In Progress or Fully Dispatch (the database works it out from what is
+ *  left to send); Partially Dispatch, Cancel and Return are the statuses of its sub-items. */
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -94,21 +96,27 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
   const cancelled = adj.filter((a) => a.kind === 'cancel').reduce((n, x) => n + x.quantity, 0)
   const dispatched = dsp.reduce((n, x) => n + x.quantity, 0)
 
-  // Fully Dispatch is the end of an item: only Return entries can be added or removed after it
+  // the item sent whole by Fully Dispatch: not a sub-item
+  const whole = dsp.find((x) => x.whole_item) ?? null
+  // nothing recorded yet: only then can the item be sent whole
+  const untouched = dsp.length === 0 && adj.length === 0
+  // a finished item (all sent or cancelled, or a return) is locked: only Return entries can be added or removed after it
   const fully = dispatched > 0 && (dispatched + cancelled >= order.quantity || returned > 0)
   const del = (table: string, id: string, label: string, isReturn = false) =>
     manage && (!fully || isReturn) ? <button className="btn ghost sm" type="button" onClick={() => setRemoving({ table, id, label })}>Remove</button> : null
 
   // a Return makes the item Fully Dispatch, so nothing is left to send after one
   const left = returned > 0 ? 0 : Math.max(order.quantity - dispatched - cancelled, 0)
+  // the item counts +quantity, its sub-items dispatch -, return +, cancel -: a finished item balances to 0
+  const balance = order.quantity - dispatched + returned - cancelled
+  const signed = (sign: '+' | '−', n: number) => `${sign}${money(n)}`
   const pct = order.quantity > 0 ? Math.min(100, Math.round((dispatched / order.quantity) * 100)) : 0
   const cancelPct = order.quantity > 0 ? Math.min(100 - pct, Math.round((cancelled / order.quantity) * 100)) : 0
   const [adding, setAdding] = useState<SubKind | null>(null)
-  // cancelled quantity recorded up to a moment: dispatched + cancelled reaching the quantity makes that entry the Fully Dispatch one
-  const cancelledBy = (at: string) => adj.filter((a) => a.kind === 'cancel' && a.created_at <= at).reduce((n, a) => n + a.quantity, 0)
-  // every entry (dispatch, cancel, return) in the order it was made, as the sub-items of a monday item
+  // the sub-items, as on a monday item, in the order they were made: every dispatch entry is Partially Dispatch; the
+  // whole-item Fully Dispatch is not one of them
   const entries = [
-    ...dsp.map((x, i) => ({ at: x.created_at, kind: 'partial' as const, d: x, full: dsp.slice(0, i + 1).reduce((n, y) => n + y.quantity, 0) + cancelledBy(x.created_at) >= order.quantity })),
+    ...dsp.filter((x) => !x.whole_item).map((x) => ({ at: x.created_at, kind: 'partial' as const, d: x })),
     ...adj.map((x) => ({ at: x.created_at, kind: x.kind, a: x })),
   ].sort((p, q) => p.at.localeCompare(q.at))
   const entryFacts = (x: OrderDispatch): [string, string | null][] => [
@@ -142,16 +150,28 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
       )}
       {adding && <SubitemDialog order={order} kind={adding} onClose={() => setAdding(null)} onDone={async () => { setAdding(null); await load(); if (onChanged) await onChanged() }} />}
 
-      <ExecCard title="Entries" count={entries.length} hint="One row for each partial dispatch, cancel and return of this item.">
+      <ExecCard title="Entries" count={entries.length} hint={whole ? 'Sent whole as Fully Dispatch: no sub-items. Only a Return can be added.' : 'One row for each partial dispatch, cancel and return of this item.'}>
         <div className="exec-sum">
-          <div><span>Quantity</span><strong className="mono">{money(order.quantity)} {uomLabel(order.uom)}</strong></div>
-          <div><span>Dispatched</span><strong className="mono">{money(dispatched)}</strong></div>
-          <div><span>Cancelled</span><strong className="mono">{money(cancelled)}</strong></div>
-          <div><span>Returned</span><strong className="mono">{money(returned)}</strong></div>
-          <div><span>Left</span><strong className="mono">{money(left)}</strong></div>
+          <div><span>Quantity</span><strong className="mono">{signed('+', order.quantity)} {uomLabel(order.uom)}</strong></div>
+          <div><span>Dispatched</span><strong className="mono">{signed('−', dispatched)}</strong></div>
+          <div><span>Returned</span><strong className="mono">{signed('+', returned)}</strong></div>
+          <div><span>Cancelled</span><strong className="mono">{signed('−', cancelled)}</strong></div>
+          <div title="Quantity − dispatched + returned − cancelled. A finished item balances to 0."><span>Balance</span><strong className="mono">{money(balance)}</strong></div>
         </div>
         <div className="exec-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /><b style={{ width: `${cancelPct}%` }} /></div>
-        {entries.length === 0 && <p className="muted small">No entries yet.</p>}
+        {whole && (
+          <div className="whole-dispatch">
+            <div className="whole-head">
+              <span className="entry-status full">Fully Dispatch</span>
+              <span className="mono">{signed('−', whole.quantity)} {uomLabel(order.uom)}</span>
+              <span className="muted small">{whole.dispatch_date}{whole.invoice_no ? ` · Inv ${whole.invoice_no}` : ''}</span>
+            </div>
+            <div className="exec-facts">
+              {entryFacts(whole).filter(([, v]) => v !== null && v !== '—').map(([k, v]) => (<div key={k}><span>{k}</span><strong>{v}</strong></div>))}
+            </div>
+          </div>
+        )}
+        {entries.length === 0 && !whole && <p className="muted small">No entries yet.</p>}
         <div className="entry-list">
           {entries.map((e) => {
             if (e.kind === 'partial') {
@@ -161,8 +181,8 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
                 <details className="entry-row" key={x.id}>
                   <summary>
                     <span className="mono">{x.dispatch_no}</span>
-                    <span className={`entry-status ${e.full ? 'full' : 'partial'}`}>{e.full ? 'Fully Dispatch' : 'Partially Dispatch'}</span>
-                    <span className="mono">{money(x.quantity)} {uomLabel(order.uom)}</span>
+                    <span className="entry-status partial">Partially Dispatch</span>
+                    <span className="mono">{signed('−', x.quantity)} {uomLabel(order.uom)}</span>
                     <span className="muted small">{x.dispatch_date}{x.invoice_no ? ` · Inv ${x.invoice_no}` : ''}</span>
                     {x.merge?.merge_no && <span className="chip merge-tag" title="Sent in one merged dispatch with other confirmations">Merged · {x.merge.merge_no}</span>}
                   </summary>
@@ -179,7 +199,7 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
                 <summary>
                   <span className="mono">{x.entry_no ?? '—'}</span>
                   <span className={`entry-status ${x.kind}`}>{x.kind === 'cancel' ? 'Cancel' : 'Return'}</span>
-                  <span className="mono">{money(x.quantity)} {uomLabel(order.uom)}</span>
+                  <span className="mono">{signed(x.kind === 'cancel' ? '−' : '+', x.quantity)} {uomLabel(order.uom)}</span>
                   <span className="muted small">{x.entry_date}{x.invoice_no ? ` · Inv ${x.invoice_no}` : ''}</span>
                 </summary>
                 <div className="exec-facts">
@@ -187,7 +207,10 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
                   {x.invoice_date && <div><span>Invoice Date</span><strong>{x.invoice_date}</strong></div>}
                   {x.reason && <div><span>Reason</span><strong>{x.reason}</strong></div>}
                 </div>
-                {del('order_dispatch_adjustments', x.id, `${x.kind === 'cancel' ? 'Cancel' : 'Return'} entry ${x.entry_no ?? ''} (${money(x.quantity)} ${uomLabel(order.uom)})`, x.kind === 'return')}
+                {/* a Cancel added by a Return goes with that Return */}
+                {!x.from_return && del('order_dispatch_adjustments', x.id,
+                  `${x.kind === 'cancel' ? 'Cancel' : 'Return'} entry ${x.entry_no ?? ''} (${money(x.quantity)} ${uomLabel(order.uom)})${x.kind === 'return' && adj.some((c) => c.from_return === x.id) ? ', and the Cancel entry it added for the rest,' : ''}`,
+                  x.kind === 'return')}
               </details>
             )
           })}
@@ -195,7 +218,7 @@ export function OrderExecution({ order, canManage, onChanged }: { order: Order; 
         {manage && (
           <div className="status-pick" role="group" aria-label="Add an entry">
             <button type="button" className="status-opt partial" disabled={left <= 0} title={left <= 0 ? 'Nothing is left to dispatch.' : undefined} onClick={() => setAdding('partial')}>Partially Dispatch</button>
-            <button type="button" className="status-opt full" disabled={left <= 0} title={left <= 0 ? 'Nothing is left to dispatch.' : undefined} onClick={() => setAdding('full')}>Fully Dispatch</button>
+            <button type="button" className="status-opt full" disabled={!untouched || left <= 0} title={!untouched ? 'Fully Dispatch sends the whole item in one go, so it is only possible before anything is dispatched or cancelled. Use Partially Dispatch.' : left <= 0 ? 'Nothing is left to dispatch.' : undefined} onClick={() => setAdding('full')}>Fully Dispatch</button>
             <button type="button" className="status-opt cancel" disabled={left <= 0} title={left <= 0 ? 'Nothing is left to cancel.' : undefined} onClick={() => setAdding('cancel')}>Cancel</button>
             <button type="button" className="status-opt return" disabled={dispatched - returned <= 0} title={dispatched - returned <= 0 ? 'Nothing has been dispatched, so there is nothing to return.' : undefined} onClick={() => setAdding('return')}>Return</button>
           </div>

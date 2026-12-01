@@ -1,6 +1,7 @@
 /** Merge to Dispatch: one dispatch (one truck, one mill invoice) recorded across the Dispatch and Billing items of
  *  several Sales Confirmations that have the same buyer and the same supplier. Each item gets its own dispatch entry
- *  (Partially or Fully Dispatch by quantity), all sharing one merge number; the database checks every rule. */
+ *  (Partially Dispatch entries; an item becomes Fully Dispatch once all of it is sent), all sharing one merge number; the
+ *  database checks every rule. */
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { Modal } from '../Modal'

@@ -273,8 +273,10 @@ export function OrderFormModal({
   const supplierVal = updating ? supplierName.get(cr?.supplier_id ?? '') ?? '' : chosenSc ? supplierName.get(chosenSc.supplier_id ?? '') ?? '' : ''
   const perCount = !updating && todo.length > 1 ? 'Per count (see the list above)' : ''
   const canEditIt = !cr || (cr.status !== 'closed' && cr.status !== 'cancelled')
-  /** Fully Dispatch is the end of an item: it is locked, and only a Return entry can be added or removed. */
-  const fdLocked = updating && !!cr && cr.status !== 'cancelled' && (cr.dispatch_status === 'fully_dispatched' || cr.dispatch_status === 'returned')
+  /** A finished item (everything dispatched or cancelled, or a return recorded) is locked: only a Return entry can be added
+   *  or removed. Follows the quantities, as the database does, since the status shows the last choice (it can say Cancel). */
+  const fdLocked = updating && !!cr && cr.status !== 'cancelled' &&
+    (cr.dispatch_status === 'returned' || cr.returned_qty > 0 || (cr.dispatched_qty > 0 && cr.dispatched_qty + cr.cancelled_qty >= cr.quantity))
 
   async function startDispatch() {
     if (!current) return
@@ -304,7 +306,7 @@ export function OrderFormModal({
             {!updating && (
               <button className="btn ghost" type="button" disabled={busy} onClick={() => { setF(toForm(null)); setPick(''); setPendingFiles([]); setSubmitted(false); setError(null) }}>Clear Form</button>
             )}
-            <button className="btn primary" type="button" onClick={() => void save()} disabled={busy || fdLocked} title={fdLocked ? 'Fully Dispatch: the item is locked. Only a Return entry can be added.' : undefined}>
+            <button className="btn primary" type="button" onClick={() => void save()} disabled={busy || fdLocked} title={fdLocked ? 'Everything is dispatched or cancelled, so the item is locked. Only a Return entry can be added.' : undefined}>
               {busy ? 'Saving…' : updating ? 'Update Item' : `Create ${todo.length > 1 ? `${todo.length} Items` : 'Item'}`}
             </button>
           </span>
@@ -315,7 +317,7 @@ export function OrderFormModal({
       <ErrorBanner message={error} />
       {fdLocked && !readOnly && (
         <div className="notice small" role="status" style={{ marginBottom: 12 }}>
-          This item is Fully Dispatch, so it is locked. Only a Return entry can be added (or removed) under Dispatch entries below.
+          Everything on this item is dispatched or cancelled, so it is locked. Only a Return entry can be added (or removed) under Dispatch entries below.
         </div>
       )}
 
@@ -490,10 +492,11 @@ export function OrderFormModal({
             </FormSection>
           )}
 
-          {updating && current && (current.status === 'open_for_execution' || current.status === 'closed') && (
+          {updating && current && (current.status === 'open_for_execution' || current.status === 'closed' || current.status === 'cancelled') && (
             <FormSection title="Dispatch entries and commission invoice" collapsible columns={3}>
               <FullWidth>
-                <OrderExecution order={current} canManage={!readOnly} onChanged={async () => { if (onRefresh) await onRefresh() }} />
+                {/* a cancelled item shows its Cancel entry, read-only */}
+                <OrderExecution order={current} canManage={!readOnly && current.status !== 'cancelled'} onChanged={async () => { if (onRefresh) await onRefresh() }} />
               </FullWidth>
             </FormSection>
           )}

@@ -614,7 +614,7 @@ export interface Order {
   dispatched_qty: number
   /** Quantity cancelled by the item's cancel entries (migration 20261125100000). */
   cancelled_qty: number
-  /** Quantity of the item's Return entries; a return makes the item Fully Dispatch. */
+  /** Quantity of the item's Return entries; a return finishes (locks) the item. */
   returned_qty: number
   invoice_no: string | null
   invoice_date: string | null
@@ -679,6 +679,8 @@ export interface OrderAdjustment {
   quantity: number
   entry_date: string
   reason: string | null
+  /** a Cancel added automatically by this Return (for what was still left); removed with it */
+  from_return?: string | null
   created_by: string | null
   created_at: string
 }
@@ -711,6 +713,8 @@ export interface OrderDispatch {
   merge_id?: string | null
   /** the merged dispatch (Merge to Dispatch) this entry belongs to */
   merge?: { merge_no: string | null } | null
+  /** the item sent whole by Fully Dispatch: kept for billing, shown on the item, never as a sub-item */
+  whole_item?: boolean
   order_id: string
   dispatch_date: string
   quantity: number

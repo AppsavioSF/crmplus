@@ -83,14 +83,19 @@ export const SALE_TYPES = [
 export const saleTypeLabel = (v: string | null | undefined) => (v === 'export' ? 'Export' : 'Local')
 
 /* ---- Dispatch and Billing (monday "Dispatch and Billing" board) ---- */
+/** An item's own status: only Draft, In Progress or Fully Dispatch. A cancelled item is Fully Dispatch with a Cancel
+ *  sub-item. Partially Dispatch, Cancel and Return are the statuses of its sub-items (SUBITEM_STATUSES). */
 export const DISPATCH_STATUSES: { value: string; label: string; tone: string }[] = [
   { value: 'draft', label: 'Draft', tone: 'grey' },
   { value: 'in_progress', label: 'In Progress', tone: 'purple' },
-  { value: 'partially_dispatched', label: 'Partially Dispatch', tone: 'green' },
   { value: 'fully_dispatched', label: 'Fully Dispatch', tone: 'blue' },
-  { value: 'returned', label: 'Return', tone: 'red' },
-  { value: 'cancelled', label: 'Cancel', tone: 'orange' },
 ]
+/** The statuses of an item's sub-items (its entries). */
+export const SUBITEM_STATUSES = [
+  { value: 'partial', label: 'Partially Dispatch', tone: 'green' },
+  { value: 'cancel', label: 'Cancel', tone: 'orange' },
+  { value: 'return', label: 'Return', tone: 'red' },
+] as const
 /* Board groups, named as on the monday boards. A row's status decides its group. */
 export const DEAL_GROUPS = DEAL_STATUSES.map((g) => (g.value === 'new_deal' ? { ...g, label: 'Draft' } : g))
 export const SC_GROUPS = [
@@ -99,16 +104,24 @@ export const SC_GROUPS = [
   { value: 'send_delivery', label: 'Send with Delivery Info.', tone: 'green' },
   { value: 'cancelled', label: 'Cancelled', tone: 'red', optional: true },
 ]
+/** Three tables, one per item status. */
 export const DNB_GROUPS = [
   { value: 'draft', label: 'Draft', tone: 'grey' },
   { value: 'in_progress', label: 'In Progress', tone: 'purple' },
   { value: 'fully_dispatched', label: 'Fully Dispatch', tone: 'blue' },
-  { value: 'returned', label: 'Return', tone: 'red', optional: true },
-  { value: 'cancelled', label: 'Cancel', tone: 'orange', optional: true },
 ]
-/** monday keeps partly dispatched items in its In Progress group. */
-export const dnbGroup = (o: { dispatch_status: string }) => (o.dispatch_status === 'partially_dispatched' ? 'in_progress' : o.dispatch_status)
-export const dispatchStatus = (v: string) => DISPATCH_STATUSES.find((x) => x.value === v) ?? { value: v, label: v, tone: 'grey' }
+/** The table of a Dispatch and Billing item is its status (the database works it out from what is left to send). */
+export const dnbGroup = (o: { dispatch_status: string }) => {
+  // (partially_dispatched and returned are the older item statuses, before 20261201100000)
+  if (o.dispatch_status === 'partially_dispatched') return 'in_progress'
+  if (o.dispatch_status === 'cancelled' || o.dispatch_status === 'returned') return 'fully_dispatched'
+  return o.dispatch_status
+}
+export const dispatchStatus = (v: string) => {
+  // (older values, before 20261201120000)
+  const key = v === 'partially_dispatched' ? 'in_progress' : v === 'returned' || v === 'cancelled' ? 'fully_dispatched' : v
+  return DISPATCH_STATUSES.find((x) => x.value === key) ?? { value: v, label: v, tone: 'grey' }
+}
 
 export const TRANSPORT_TYPES = [
   { value: 'own', label: 'Own Transport' },
