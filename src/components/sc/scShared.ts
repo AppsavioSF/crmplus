@@ -31,7 +31,7 @@ export interface ScNotification {
 }
 
 export type Party = MirrorParty & { mobile: string | null; email: string | null }
-export type Company = { id: string; name: string; is_active: boolean; phone_1?: string | null; mobile?: string | null }
+export type Company = { id: string; name: string; is_active: boolean; is_home?: boolean; ref_prefix?: string | null; phone_1?: string | null; mobile?: string | null }
 
 
 export const num = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('en-IN', { maximumFractionDigits: 3 }))
