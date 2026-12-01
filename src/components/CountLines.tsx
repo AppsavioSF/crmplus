@@ -62,8 +62,15 @@ export function lineFigures(l: LineForm, buyer: CommTerms, supplier: CommTerms) 
   }
 }
 
+/** Sales Confirmation rule for Bag Weight on a row: required for every unit except KG. A KG row needs it only when the
+ *  buyer's or supplier's commission is per bag (the number of bags is worked out from the bag weight). */
+export function scBagWeightRequired(uom: string, buyer: CommTerms, supplier: CommTerms): boolean {
+  if (uom !== 'KG') return true
+  return buyer.basis === 'per_bag' || supplier.basis === 'per_bag'
+}
+
 export function CountLinesEditor({ lines, onChange, counts, disabled, buyer, supplier, weightRequired = false }: {
-  /** Sales Confirmation: monday requires Bag Weight on every row, whatever the unit. */
+  /** Sales Confirmation: Bag Weight is required on every row except KG ones (see scBagWeightRequired). */
   weightRequired?: boolean
   lines: LineForm[]
   onChange: (lines: LineForm[]) => void
@@ -74,6 +81,8 @@ export function CountLinesEditor({ lines, onChange, counts, disabled, buyer, sup
 }) {
   const set = (i: number, k: keyof LineForm, v: string) => onChange(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const figs = lines.map((l) => lineFigures(l, buyer, supplier))
+  const rowNeedsWeight = (uom: string) => (weightRequired ? scBagWeightRequired(uom, buyer, supplier) : uom === 'BAGS')
+  const anyNeedsWeight = lines.some((l) => rowNeedsWeight(l.uom))
   const total = (pick: (f: ReturnType<typeof lineFigures>) => number | null) =>
     figs.some((f) => pick(f) !== null) ? figs.reduce((a, f) => a + (pick(f) ?? 0), 0) : null
   return (
@@ -86,7 +95,7 @@ export function CountLinesEditor({ lines, onChange, counts, disabled, buyer, sup
         <thead>
           <tr>
             <th>#</th><th>Count</th><th>Quantity</th><th>Unit</th>
-            <th title="Bag weight in kg">Bag Wt (kg){weightRequired ? ' *' : ''}</th>
+            <th title={weightRequired ? 'Bag weight in kg. Optional for KG rows unless the commission is per bag.' : 'Bag weight in kg'}>Bag Wt (kg){weightRequired && anyNeedsWeight ? ' *' : ''}</th>
             <th title="Final rate in ₹ per kg">Rate (₹/kg)</th>
             <th className="right" title="Buyer commission">Buyer Comm.</th><th className="right" title="Supplier commission">Supplier Comm.</th>
             {!disabled && <th aria-label="Remove" />}
@@ -110,7 +119,7 @@ export function CountLinesEditor({ lines, onChange, counts, disabled, buyer, sup
               </td>
               <td>
                 <input aria-label={`Bag weight, row ${i + 1}`} className="line-in mono num-in" inputMode="decimal" value={l.bag_weight} disabled={disabled}
-                  placeholder={weightRequired ? 'required' : needsUnitWeight(l.uom) ? (l.uom === 'BAGS' ? 'required' : 'kg per unit') : ''} onChange={(e) => set(i, 'bag_weight', e.target.value)} />
+                  placeholder={rowNeedsWeight(l.uom) ? 'required' : weightRequired ? 'optional' : needsUnitWeight(l.uom) ? 'kg per unit' : ''} onChange={(e) => set(i, 'bag_weight', e.target.value)} />
               </td>
               <td><input aria-label={`Final rate, row ${i + 1}`} className="line-in mono num-in" inputMode="decimal" value={l.rate} disabled={disabled} onChange={(e) => set(i, 'rate', e.target.value)} /></td>
               <td className="right mono line-fig">{inr(figs[i]?.buyer, 0)}</td>

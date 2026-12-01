@@ -32,11 +32,13 @@ import { ComboInput } from '../ComboInput'
 import { PendingFilesCard } from '../DocumentsCard'
 import { phoneProblem } from '../../lib/phone'
 import { ErrorBanner, FormSection, FullWidth } from '../FormKit'
-import { CountLinesEditor, emptyLine, linesPayload, lineProblems, toLineForm, type LineForm } from '../CountLines'
+import { CountLinesEditor, emptyLine, linesPayload, lineProblems, scBagWeightRequired, toLineForm, type LineForm } from '../CountLines'
 import { ScDocuments, uploadScFiles } from './ScDocuments'
 import type { Party, ScRow } from './scShared'
 
 type Form = {
+  /** the business unit: its prefix goes in the number. Blank = the home business unit. */
+  company_id: string
   supplier_id: string
   supplier_company_id: string
   buyer_id: string
@@ -63,6 +65,7 @@ const str = (n: number | null | undefined) => (n === null || n === undefined ? '
 
 function toForm(sc: ScRow | null): Form {
   return {
+    company_id: sc?.company_id ?? '',
     supplier_id: sc?.supplier_id ?? '',
     supplier_company_id: sc?.supplier_company_id ?? '',
     buyer_id: sc?.buyer_id ?? '',
@@ -145,6 +148,7 @@ export function ScFormModal({
   const editable = useMemo(() => scs.filter((x) => !lockedIds.has(x.id)), [scs, lockedIds])
   const current = scs.find((x) => x.id === recordId) ?? initialSc ?? null
   const locked = !!current?.deal_id // made from a deal: parties, counts and terms are fixed
+  const homeUnit = companies.find((c) => c.is_home && c.is_active) ?? companies.find((c) => c.is_home)
 
   useEffect(() => {
     if (updating) return
@@ -224,10 +228,11 @@ export function ScFormModal({
   }
   const countProblems = enforce && (!updating || recordId) ? lineProblems(lines, true).filter((x) => !x.startsWith('Final rate')) : []
   if (countProblems.length > 0 || (enforce && (!updating || recordId) && !noCounts)) {
-    // monday requires Bag Weight on every row, KGs and Tons included
+    // Bag Weight is required on every row except KG ones (unless the commission is per bag)
     lines.forEach((l, i) => {
       const w = numOrNull(l.bag_weight)
       const at = lines.length > 1 ? ` (row ${i + 1})` : ''
+      if (!scBagWeightRequired(l.uom, buyerTerms, supplierTerms)) return
       if ((w === null || w <= 0) && !countProblems.some((x) => x.startsWith(`Bag weight${at}`) || x.startsWith(`Weight per unit${at}`))) countProblems.push(`Bag weight${at}`)
     })
   }
@@ -279,6 +284,8 @@ export function ScFormModal({
     }
     const payload = locked ? editableFields : {
       ...editableFields,
+      // only a new confirmation takes its business unit (the number is given on create); blank = the home one
+      ...(!sc ? { company_id: f.company_id || homeUnit?.id || null } : {}),
       supplier_id: f.supplier_id || null,
       supplier_company_id: f.supplier_company_id || null,
       buyer_id: f.buyer_id || null,
@@ -432,6 +439,19 @@ export function ScFormModal({
                 <select id="sc-link" value={dealPick} title="Fills everything from an Approved deal that has no confirmation yet." onChange={(e) => setDealPick(e.target.value)}>
                   <option value="">--None--</option>
                   {dealOptions.map((d) => (<option key={d.id} value={d.id}>{d.deal_no}</option>))}
+                </select>
+              )}
+            </Field>
+            <Field id="sc-bu" label="Business Unit" hint={updating ? undefined : 'Its prefix goes in the confirmation number.'}>
+              {updating || dealPick ? (
+                <input id="sc-bu" readOnly
+                  value={updating ? (companies.find((c) => c.id === current?.company_id)?.name ?? '') : 'From the deal'}
+                  placeholder="Not set" title="The business unit is fixed once the confirmation is numbered." />
+              ) : (
+                <select id="sc-bu" value={f.company_id || homeUnit?.id || ''} onChange={(e) => set('company_id', e.target.value)}>
+                  {companies.filter((c) => c.is_active || c.id === f.company_id).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}{c.ref_prefix ? ` (${c.ref_prefix})` : ''}{c.is_home ? ' · home' : ''}</option>
+                  ))}
                 </select>
               )}
             </Field>

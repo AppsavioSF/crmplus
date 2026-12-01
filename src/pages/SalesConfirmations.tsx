@@ -89,7 +89,7 @@ export default function SalesConfirmations() {
       supabase.from('sales_confirmations').select('*').order('confirmed_at', { ascending: false }),
       supabase.from('supplier_master').select(MIRROR_PARTY_COLS).order('name'),
       supabase.from('buyer_master').select(MIRROR_PARTY_COLS).order('name'),
-      supabase.from('companies').select('id,name,is_active,is_home,phone_1,mobile').order('name'),
+      supabase.from('companies').select('id,name,is_active,is_home,ref_prefix,phone_1,mobile').order('name'),
       supabase.from('count_master').select('*').order('count_no').order('display_name'),
       supabase.from('payment_terms').select('*').order('name'),
       supabase.rpc('sc_execution_statuses'),
