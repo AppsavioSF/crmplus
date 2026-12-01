@@ -11,7 +11,7 @@ import { Loading } from '../components/Loading'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { Drawer, DeleteControl } from '../components/Drawer'
 import { RowActionMenu } from '../components/RowActionMenu'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorBanner } from '../components/FormKit'
 import { Field } from '../components/PartyForms'
 import { errMessage, numOrNull } from '../lib/party'
@@ -88,9 +88,7 @@ export default function PaymentTerms() {
 
       {viewing && <TermDrawer key={`v-${viewing.id}`} term={viewing} rows={rows} readOnly onClose={() => setViewing(null)} onDone={() => setViewing(null)} />}
       {deleting && (
-        <ConfirmDialog title="Delete payment term" busy={delBusy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)}>
-          Delete <strong>{deleting.name}</strong>? This cannot be undone.
-        </ConfirmDialog>
+        <DeleteConfirmDialog note={<>Payment term: <strong>{deleting.name}</strong>. This can’t be undone.</>} busy={delBusy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)} />
       )}
 
       <GridToolbar
@@ -134,7 +132,6 @@ export default function PaymentTerms() {
               <tr key={r.id}>
                 <td className="left">
                   <strong>{r.name}</strong>
-                  {!r.is_active && <span className="chip bad" style={{ marginLeft: 8 }}>Inactive</span>}
                 </td>
                 <td className="mono">{r.days}</td>
                 <td className="md-actions">

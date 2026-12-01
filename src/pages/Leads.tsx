@@ -13,7 +13,7 @@
  *  If the party is not in a master yet, the Qualify panel lets the user
  *  create the master record there and then, with its required fields. */
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { LEAD_ROLES, LEAD_STATUSES, LEAD_UOMS } from '../api/types'
 import { uomLabel } from '../lib/deals'
@@ -26,25 +26,17 @@ import { LeadDocuments } from '../components/LeadDocuments'
 import { LeadFormModal } from '../components/LeadFormModal'
 import { LeadSubitems, type SubLine } from '../components/LeadSubitems'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
-import { ConfirmDialog } from '../components/ConfirmDialog'
-import { leadPayload, leadProblems, type LeadForm } from '../lib/leadForm'
+import { ConfirmDialog, DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { Drawer } from '../components/Drawer'
 import { Field } from '../components/PartyForms'
-import { ImportIssues, useSelection } from '../components/ListTools'
-import { Board, DownloadIcon, StatusPill, ViewSwitch, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
-import { bulkDelete, deleteSummary, importCsvFile, importSummary, pickOne } from '../lib/bulk'
-import type { CsvRowResult } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
+import { useSelection } from '../components/ListTools'
+import { Board, StatusPill, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
+import { bulkDelete, deleteSummary } from '../lib/bulk'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { errMessage, numOrNull } from '../lib/party'
 import { formatDate, formatDateTime } from '../lib/format'
-
-const LEAD_CSV_COLUMNS = [
-  'lead_no', 'status', 'lead_type', 'lead_source', 'party_role', 'party_name', 'contact_person', 'mobile_cc', 'mobile', 'station', 'office_address',
-  'gst', 'count', 'quantity', 'uom', 'expected_rate', 'timeline', 'timeline_from', 'timeline_to', 'remarks', 'sales_staff',
-  'follow_up_date', 'follow_up_at', 'buyer_code', 'supplier_code', 'qualified_at', 'created_at',
-] as const
 
 type StaffOption = { id: string; name: string }
 type Editing = { mode: 'create' } | { mode: 'edit'; lead: Lead } | null
@@ -104,15 +96,13 @@ export default function Leads() {
     setDealPrompt(null)
     navigate(`/deals?open=${data as string}`)
   }
-  const [statusFilter, setStatusFilter] = useState<'all' | LeadStatus>('all')
+  /** The lead group (status) whose tab is open inside Main table. */
+  const [group, setGroup] = useState<LeadStatus>('new')
   const [ownerFilter, setOwnerFilter] = useStoredState('leads.owner', '')
-  const [view, setView] = useStoredState<'table' | 'kanban'>('leads.view', 'table')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const importInput = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [banner, setBanner] = useState<Banner>(null)
   const [busy, setBusy] = useState(false)
-  const [importResults, setImportResults] = useState<CsvRowResult[] | null>(null)
 
   const load = useCallback(async () => {
     const [leadRes, countRes, staffRes, stationRes, subRes, supRes] = await Promise.all([
@@ -179,10 +169,9 @@ export default function Leads() {
     return name
   }
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (leads ?? []).filter((l) => {
-      if (statusFilter !== 'all' && l.status !== statusFilter) return false
       if (ownerFilter && l.sales_staff_id !== ownerFilter) return false
       if (!q) return true
       const count = l.count_id ? countById.get(l.count_id)?.display_name ?? '' : ''
@@ -194,7 +183,26 @@ export default function Leads() {
         count.toLowerCase().includes(q)
       )
     })
-  }, [leads, statusFilter, ownerFilter, search, countById])
+  }, [leads, ownerFilter, search, countById])
+  const groupCount = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const l of matching) n.set(l.status, (n.get(l.status) ?? 0) + 1)
+    return n
+  }, [matching])
+  const shown = useMemo(() => matching.filter((l) => l.status === group), [matching, group])
+  const paging = usePaging(shown, [group, ownerFilter, search].join('|'))
+  const activeGroup = LEAD_GROUPS.find((g) => g.value === group) ?? LEAD_GROUPS[0]!
+  const ownerFilters: FilterDef[] = [
+    {
+      name: 'owner',
+      label: 'Owner',
+      allLabel: 'All owners',
+      options: [
+        ...(me ? [{ value: me.id, label: 'My leads' }] : []),
+        ...staff.filter((p) => p.id !== me?.id).map((p) => ({ value: p.id, label: p.name })),
+      ],
+    },
+  ]
 
   const selection = useSelection(useMemo(() => shown.map((l) => l.id), [shown]))
 
@@ -206,114 +214,6 @@ export default function Leads() {
     setBanner(deleteSummary('lead', 'leads', result, (id) => names.get(id) ?? id))
     selection.clear()
     await load()
-    setBusy(false)
-  }
-
-  async function exportCSV() {
-    setBusy(true)
-    const [b, s] = await Promise.all([
-      supabase.from('buyer_master').select('id, buyer_code'),
-      supabase.from('supplier_master').select('id, supplier_code'),
-    ])
-    const buyerCode = new Map((b.data ?? []).map((r) => [r.id as string, r.buyer_code as string]))
-    const supplierCode = new Map((s.data ?? []).map((r) => [r.id as string, r.supplier_code as string]))
-    const list = selection.chosen.length > 0 ? shown.filter((l) => selection.isSelected(l.id)) : shown
-    const rows = list.map((l) => ({
-      ...l,
-      count: l.count_id ? countById.get(l.count_id)?.display_name ?? '' : '',
-      sales_staff: l.sales_staff_id ? staffById.get(l.sales_staff_id) ?? '' : '',
-      buyer_code: l.buyer_id ? buyerCode.get(l.buyer_id) ?? '' : '',
-      supplier_code: l.supplier_id ? supplierCode.get(l.supplier_id) ?? '' : '',
-    }))
-    downloadCSV(`leads-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(LEAD_CSV_COLUMNS, rows))
-    setBusy(false)
-  }
-
-  /** Imported leads always start as New: a lead is qualified through the
-   *  Qualify panel, never by a file, so the status column is ignored. */
-  async function importCSV(file: File) {
-    setBusy(true)
-    setBanner(null)
-    setImportResults(null)
-    const [b, s] = await Promise.all([
-      supabase.from('buyer_master').select('id, buyer_code'),
-      supabase.from('supplier_master').select('id, supplier_code'),
-    ])
-    const buyerByCode = new Map((b.data ?? []).map((r) => [(r.buyer_code as string).toLowerCase(), r.id as string]))
-    const supplierByCode = new Map((s.data ?? []).map((r) => [(r.supplier_code as string).toLowerCase(), r.id as string]))
-    const countByName = new Map(counts.map((c) => [c.display_name.toLowerCase(), c.id]))
-    const staffByName = new Map(staff.map((x) => [x.name.toLowerCase(), x.id]))
-
-    const outcome = await importCsvFile(
-      file,
-      (r) => r.get('party_name'),
-      async (r) => {
-        const role = (r.get('party_role').toLowerCase() || 'buyer') as LeadRole
-        if (!LEAD_ROLES.some((x) => x.value === role)) throw new Error('Party role must be buyer, supplier or both')
-
-        const countName = r.get('count')
-        const countId = countName ? countByName.get(countName.toLowerCase()) : undefined
-        if (countName && !countId) throw new Error(`Count "${countName}" is not in the Count Master`)
-
-        const staffName = r.get('sales_staff')
-        const staffId = staffName ? staffByName.get(staffName.toLowerCase()) : me?.id
-        if (staffName && !staffId) throw new Error(`Sales staff "${staffName}" is not an active user`)
-
-        const buyerCodeCell = r.get('buyer_code')
-        const buyerId = buyerCodeCell ? buyerByCode.get(buyerCodeCell.toLowerCase()) : undefined
-        if (buyerCodeCell && !buyerId) throw new Error(`Buyer code "${buyerCodeCell}" is not in the Buyer Master`)
-        const supplierCodeCell = r.get('supplier_code')
-        const supplierId = supplierCodeCell ? supplierByCode.get(supplierCodeCell.toLowerCase()) : undefined
-        if (supplierCodeCell && !supplierId) throw new Error(`Supplier code "${supplierCodeCell}" is not in the Supplier Master`)
-
-        const quantity = r.get('quantity')
-        const stationName = await ensureStation(r.get('station'))
-        const followDate = r.get('follow_up_date')
-        const form: LeadForm = {
-          lead_type: buyerId || supplierId ? 'existing' : 'new',
-          lead_source: r.get('lead_source'),
-          party_role: role,
-          party_name: r.get('party_name'),
-          contact_person: r.get('contact_person'),
-          mobile_cc: r.get('mobile_cc') || '+91',
-          mobile: r.get('mobile').replace(/\D/g, ''),
-          station: stationName,
-          office_address: r.get('office_address'),
-          gst: r.get('gst').toUpperCase().replace(/\s+/g, ''),
-          buyer_id: buyerId ?? '',
-          supplier_id: supplierId ?? '',
-          count_id: countId ?? '',
-          quantity,
-          uom: pickOne('UOM', r.get('uom'), LEAD_UOMS) || (quantity ? 'KG' : ''),
-          expected_rate: r.get('expected_rate'),
-          timeline: r.get('timeline'),
-          timeline_from: r.get('timeline_from'),
-          timeline_to: r.get('timeline_to'),
-          remarks: r.get('remarks'),
-          sales_staff_id: staffId ?? '',
-          follow_up_at: /^\d{4}-\d{2}-\d{2}$/.test(followDate) ? `${followDate}T10:00` : '',
-          entry_weaves_yarn: '', entry_payment_cycle: '', entry_current_supplier: '', entry_price_range: '', entry_next_purchase: '',
-        }
-        const missing = leadProblems(form).filter((m) => !m.startsWith('Buyer from') && !m.startsWith('Supplier from'))
-        if (form.expected_rate && numOrNull(form.expected_rate) === null) missing.push('Expected rate (a number)')
-        if (followDate && !/^\d{4}-\d{2}-\d{2}$/.test(followDate)) missing.push('Follow-up date (YYYY-MM-DD)')
-        for (const [k, v] of [['timeline_from', form.timeline_from], ['timeline_to', form.timeline_to]] as const) {
-          if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) missing.push(`${k} (YYYY-MM-DD)`)
-        }
-        if (missing.length > 0) throw new Error(`Needs: ${missing.join(', ')}`)
-
-        const { error } = await supabase
-          .from('leads')
-          .insert({ ...leadPayload(form), status: 'new', buyer_id: buyerId ?? null, supplier_id: supplierId ?? null })
-        if (error) throw error
-      },
-    )
-    if ('error' in outcome) setBanner({ kind: 'bad', text: outcome.error })
-    else {
-      setImportResults(outcome.results)
-      setBanner(importSummary(outcome.results))
-      await load()
-    }
     setBusy(false)
   }
 
@@ -405,14 +305,8 @@ export default function Leads() {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Leads</h1>
-          <p className="page-sub">
-            Every inquiry, until it is qualified and ready to become a deal. A lead can be qualified
-            only once its count, quantity and Buyer / Supplier Master records are in place.
-          </p>
-        </div>
+      <header className="page-head page-head-center">
+        <h1>Leads</h1>
         {canManage && (
           <button className="btn primary" type="button" onClick={() => setEditing({ mode: 'create' })}>
             + New lead
@@ -429,7 +323,7 @@ export default function Leads() {
         </div>
       )}
 
-      <BoardTabs tabs={[{ key: 'table', label: 'Main table' }, { key: 'quotation', label: 'Lead-Quotation' }]} active={tab} onChange={(k) => { setTab(k as 'table' | 'quotation'); if (k === 'table') void load() }} />
+      <BoardTabs tabs={[{ key: 'table', label: 'Main table' }, { key: 'quotation', label: 'Lead-Quotation' }]} active={tab} onChange={(k) => { setTab(k as 'table' | 'quotation'); if (k === 'table') { setGroup('new'); void load() } }} />
 
       {tab === 'quotation' && (
         <LeadQuotationPage key={quoteLeadId ?? 'none'} leads={leads} counts={counts} canEdit={canManage} initialLeadId={quoteLeadId} />
@@ -437,104 +331,74 @@ export default function Leads() {
 
       {tab === 'table' && (
         <>
-      <ImportIssues results={importResults} />
-
       <FollowUps leads={leads} onOpen={(l) => canManage && setEditing({ mode: 'edit', lead: l })} />
 
-      <div className="board-toolbar">
-        <ViewSwitch view={view} onChange={setView} />
-        <input
-          className="toolbar-search"
-          aria-label="Search leads"
-          placeholder="Search lead no., party, station or count"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | LeadStatus)}>
-          <option value="all">All statuses</option>
-          {LEAD_STATUSES.map((s) => (
-            <option key={s.value} value={s.value}>{s.label}</option>
-          ))}
-        </select>
-        <select aria-label="Owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
-          <option value="">All owners</option>
-          {me && <option value={me.id}>My leads</option>}
-          {staff.filter((p) => p.id !== me?.id).map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-        </select>
-        {canManage && (
-          <>
-            <input
-              ref={importInput}
-              type="file"
-              accept=".csv,text/csv"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void importCSV(file)
-              }}
-            />
-            <button className="btn sm" type="button" disabled={busy} onClick={() => importInput.current?.click()}>Import CSV</button>
-          </>
-        )}
-        <button className="btn sm" type="button" disabled={shown.length === 0 || busy} onClick={() => void exportCSV()}>
-          <DownloadIcon />{`Export ${selection.chosen.length > 0 ? `${selection.chosen.length} selected` : shown.length === leads.length ? 'all' : `${shown.length} shown`}`}
-        </button>
-        <span className="push" />
-        {canManage && selection.chosen.length > 0 && (
-          confirmDelete ? (
-            <span className="toolbar-confirm">
-              <span className="field-warn">Delete {selection.chosen.length} selected? This can’t be undone.</span>
-              <button className="btn danger sm" type="button" disabled={busy} onClick={async () => { await deleteSelected(); setConfirmDelete(false) }}>
-                {busy ? 'Deleting…' : 'Yes, delete'}
-              </button>
-              <button className="btn ghost sm" type="button" onClick={() => setConfirmDelete(false)}>No</button>
-            </span>
-          ) : (
-            <button className="btn danger sm" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {selection.chosen.length} selected</button>
-          )
-        )}
-      </div>
-
-      <Board
-        rows={shown}
-        groups={LEAD_GROUPS}
-        groupOf={(l) => l.status}
-        columns={columns}
-        rowKey={(l) => l.id}
-        onOpen={(l) => canManage && setEditing({ mode: 'edit', lead: l })}
-        rowOpens={false}
-        expandable={{
-          count: (l) => subsByLead.get(l.id)?.length ?? 0,
-          render: (l) => (
-            <LeadSubitems
-              lines={subsByLead.get(l.id) ?? []}
-              countName={new Map(counts.map((c) => [c.id, c.display_name]))}
-              supplierName={supplierNames}
-              canEdit={canManage && !lockedIds.has(l.id)}
-              onEdit={() => openQuotation(l)}
-            />
-          ),
-        }}
-        view={view}
-        selection={canManage ? { isSelected: selection.isSelected, toggle: selection.toggle } : undefined}
-        emptyText={leads.length === 0 ? `No leads yet.${canManage ? ' Add the first inquiry.' : ''}` : 'No lead matches that filter.'}
-        card={(l) => (
-          <>
-            <span className="kcard-top">
-              <span className="mono small">{l.lead_no}</span>
-              <span className="small muted">{formatDate(l.follow_up_date)}</span>
-              <RowActionMenu label={`Actions for ${l.lead_no}`} actions={actionsFor(l)} />
-            </span>
-            <strong className="kcard-title">{l.party_name}</strong>
-            <span className="small muted">{(l.count_id ? countById.get(l.count_id)?.display_name : '') || 'no count'}</span>
-            <span className="kcard-foot mono small">
-              <span>{l.quantity !== null ? `${l.quantity} ${l.uom ?? ''}` : '—'}</span>
-              <span>{l.sales_staff_id ? staffById.get(l.sales_staff_id) ?? '' : ''}</span>
-            </span>
-          </>
-        )}
+      <BoardTabs
+        variant="sub"
+        label="Lead groups"
+        tabs={LEAD_GROUPS.map((g) => ({ key: g.value, label: g.label, count: groupCount.get(g.value) ?? 0 }))}
+        active={group}
+        onChange={(k) => { setGroup(k as LeadStatus); selection.clear(); setConfirmDelete(false) }}
       />
+
+      <section className="card grid-card" aria-label={activeGroup.label}>
+        <GridToolbar
+          title={activeGroup.label}
+          total={shown.length}
+          singular="lead"
+          plural="leads"
+          query={search}
+          onQuery={setSearch}
+          searchPlaceholder="Search lead no., party, station or count"
+          filters={ownerFilters}
+          values={{ owner: ownerFilter }}
+          onFilter={(_name, value) => setOwnerFilter(value)}
+          onClear={() => setOwnerFilter('')}
+        >
+          {canManage && selection.chosen.length > 0 && (
+            <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {selection.chosen.length} selected</button>
+          )}
+        </GridToolbar>
+        {confirmDelete && (
+          <DeleteConfirmDialog
+            count={selection.chosen.length}
+            note={<>{selection.chosen.length} lead{selection.chosen.length === 1 ? '' : 's'} selected. This can’t be undone.</>}
+            busy={busy}
+            onConfirm={async () => { await deleteSelected(); setConfirmDelete(false) }}
+            onClose={() => setConfirmDelete(false)}
+          />
+        )}
+
+        <Board
+          key={group}
+          flat
+          maxRows={5}
+          rows={paging.visible}
+          groups={LEAD_GROUPS}
+          groupOf={(l) => l.status}
+          columns={columns}
+          rowKey={(l) => l.id}
+          onOpen={(l) => canManage && setEditing({ mode: 'edit', lead: l })}
+          rowOpens={false}
+          expandable={{
+            count: (l) => subsByLead.get(l.id)?.length ?? 0,
+            render: (l) => (
+              <LeadSubitems
+                lines={subsByLead.get(l.id) ?? []}
+                countName={new Map(counts.map((c) => [c.id, c.display_name]))}
+                supplierName={supplierNames}
+                canEdit={canManage && !lockedIds.has(l.id)}
+                onEdit={() => openQuotation(l)}
+              />
+            ),
+          }}
+          view="table"
+          selection={canManage ? { isSelected: selection.isSelected, toggle: selection.toggle } : undefined}
+          emptyText={leads.length === 0 ? `No leads yet.${canManage ? ' Add the first inquiry.' : ''}` : `No ${activeGroup.label.toLowerCase()} match that search or filter.`}
+        />
+
+        <GridPager {...paging.pager} singular="lead" plural="leads" />
+      </section>
         </>
       )}
 
@@ -559,17 +423,13 @@ export default function Leads() {
       )}
 
       {deleting && (
-        <ConfirmDialog
-          title="Delete lead"
-          confirmLabel="Delete"
+        <DeleteConfirmDialog
+          note={<>Lead: <strong>{deleting.lead_no} · {deleting.party_name}</strong>. This can’t be undone.</>}
           busy={deleteBusy}
           error={deleteError}
           onConfirm={() => void deleteLead()}
           onClose={() => setDeleting(null)}
-        >
-          Are you sure you want to delete this lead? <strong>{deleting.lead_no} · {deleting.party_name}</strong>
-          <p className="small muted" style={{ marginTop: 8 }}>This cannot be undone.</p>
-        </ConfirmDialog>
+        />
       )}
 
       {editing?.mode === 'edit' && (

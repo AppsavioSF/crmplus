@@ -19,26 +19,18 @@ import { Loading } from '../components/Loading'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { Drawer, DeleteControl } from '../components/Drawer'
 import { RowActionMenu } from '../components/RowActionMenu'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorBanner, FormSection } from '../components/FormKit'
 import { focusFirstError, type FieldErrors, searchKey } from '../lib/validate'
 import { Field } from '../components/PartyForms'
-import { ImportIssues, ListTools, useSelection } from '../components/ListTools'
-import { bulkDelete, deleteSummary, importCsvFile, importSummary, parseBool, pickOne } from '../lib/bulk'
-import type { CsvRowResult } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
+import { ListTools, useSelection } from '../components/ListTools'
+import { bulkDelete, deleteSummary } from '../lib/bulk'
 import { errMessage } from '../lib/party'
 import { formatDateTime } from '../lib/format'
 import {
-  buildName, countLabel, fmtPct, normaliseRecipe, parsePct, recipeKey, recipeProblems, recipeState, YARNS,
+  buildName, countLabel, fmtPct, normaliseRecipe, recipeKey, recipeProblems, recipeState,
   type CountRecipe,
 } from '../lib/counts'
-
-const COUNT_CSV_COLUMNS = [
-  'item_no', 'name', 'display_name', 'count_no', 'machine', 'yarn_1', 'yarn_1_pct', 'yarn_2', 'yarn_2_pct',
-  'overall_composition', 'overall_yarn', 'ply', 'process', 'certification', 'yarn_type',
-  'is_duplicate', 'is_active',
-] as const
 
 type Editing = { mode: 'create' } | { mode: 'edit'; row: CountRow } | null
 
@@ -105,7 +97,6 @@ export default function Counts() {
   const [filterValues, setFilterValues] = useState<Record<string, string>>({})
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [importResults, setImportResults] = useState<CsvRowResult[] | null>(null)
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('count_master').select('*').order('count_no').order('display_name')
@@ -149,91 +140,6 @@ export default function Counts() {
     setBanner(deleteSummary('count', 'counts', result, (id) => names.get(id) ?? id))
     selection.clear()
     await load()
-    setBusy(false)
-  }
-
-  function exportCSV() {
-    const list = selection.chosen.length > 0 ? shown.filter((r) => selection.isSelected(r.id)) : shown
-    const out = list.map((r) => {
-      const o = overallOf(r)
-      return { ...r, overall_composition: o.composition, overall_yarn: o.yarn }
-    })
-    downloadCSV(`counts-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(COUNT_CSV_COLUMNS, out))
-  }
-
-  /** Reads one CSV row into a recipe. The new columns are the recipe; the old
-   *  composition / ratio / blended columns are still understood. */
-  function recipeFromCsv(r: { get: (c: string) => string }): FormState {
-    let yarn_1 = r.get('yarn_1') ? pickOne('Yarn 1', r.get('yarn_1'), YARNS, true) : ''
-    let yarn_1_pct = r.get('yarn_1_pct').trim()
-    let yarn_2 = r.get('yarn_2') ? pickOne('Yarn 2', r.get('yarn_2'), YARNS) : ''
-
-    if (!yarn_1 && r.get('composition')) {
-      const composition = r.get('composition').trim().toUpperCase()
-      const ratio = r.get('ratio').replace(/\s+/g, '')
-      if (composition === 'BLENDED') {
-        const pair = r.get('blended').replace(/\s*\/\s*/g, '/').toUpperCase().split('/')
-        const [a, b] = pair
-        if (!a || !b) throw new Error('Blended is required for a blended count')
-        yarn_1 = pickOne('Yarn 1', a, YARNS, true)
-        yarn_2 = pickOne('Yarn 2', b, YARNS, true)
-        const first = ratio.split('/')[0] ?? ''
-        yarn_1_pct = first === '' ? '' : first
-      } else {
-        yarn_1 = pickOne('Composition', composition, YARNS, true)
-        yarn_1_pct = ratio.endsWith('%') ? ratio.slice(0, -1) : '100'
-      }
-    }
-    // Yarn 1 alone means 100%.
-    if (yarn_1_pct === '' && yarn_2 === '') yarn_1_pct = '100'
-
-    const form: FormState = {
-      name: r.get('name').trim(),
-      count_no: r.get('count_no'),
-      machine: pickOne('Machine', r.get('machine'), COUNT_MACHINES, true),
-      yarn_1,
-      yarn_1_pct,
-      yarn_2,
-      ply: pickOne('Single / double', r.get('ply'), COUNT_PLIES),
-      process: pickOne('Process', r.get('process'), COUNT_PROCESSES),
-      certification: pickOne('Certification', r.get('certification'), COUNT_CERTIFICATIONS),
-      yarn_type: pickOne('Type', r.get('yarn_type'), COUNT_YARN_TYPES, true),
-      is_active: parseBool(r.get('is_active'), true),
-    }
-    const given2 = r.get('yarn_2_pct').trim()
-    const state = recipeState(form)
-    if (given2 !== '' && state.remainder !== null && parsePct(given2) !== state.remainder) {
-      throw new Error(`Yarn 2 % must be ${fmtPct(state.remainder)} (100 minus Yarn 1 %)`)
-    }
-    return normaliseRecipe(form)
-  }
-
-  async function importCSV(file: File) {
-    setBusy(true)
-    setBanner(null)
-    setImportResults(null)
-    const seen = new Set((rows ?? []).map((x) => x.recipe_key))
-    const outcome = await importCsvFile(
-      file,
-      (r) => r.get('display_name') || [r.get('count_no'), r.get('machine'), r.get('yarn_1') || r.get('composition')].filter(Boolean).join(' '),
-      async (r) => {
-        const form = recipeFromCsv(r)
-        const missing = recipeProblems(form)
-        if (missing.length > 0) throw new Error(`Needs: ${missing.join(', ')}`)
-        const key = recipeKey(form)
-        if (seen.has(key)) throw new Error('A count with this recipe already exists')
-        const { data: saved, error } = await supabase.from('count_master').insert(payloadOf(form)).select('is_duplicate,duplicate_error').single()
-        if (!error && saved?.is_duplicate) throw new Error(`Saved, but flagged as a duplicate: ${saved.duplicate_error ?? ''}`)
-        if (error) throw error
-        seen.add(key)
-      },
-    )
-    if ('error' in outcome) setBanner({ kind: 'bad', text: outcome.error })
-    else {
-      setImportResults(outcome.results)
-      setBanner(importSummary(outcome.results))
-      await load()
-    }
     setBusy(false)
   }
 
@@ -282,9 +188,7 @@ export default function Counts() {
         />
       )}
       {deleting && (
-        <ConfirmDialog title="Delete count" busy={delBusy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)}>
-          Delete <strong>{deleting.display_name}</strong>? This cannot be undone.
-        </ConfirmDialog>
+        <DeleteConfirmDialog note={<>Count: <strong>{deleting.display_name}</strong>. This can’t be undone.</>} busy={delBusy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)} />
       )}
 
       <GridToolbar
@@ -325,17 +229,11 @@ export default function Counts() {
 
       <ListTools
         plural="counts"
-        canImport={canManage}
         canDelete={canManage}
         selectedCount={selection.chosen.length}
-        exportLabel={`Export ${selection.chosen.length > 0 ? `${selection.chosen.length} selected` : shown.length === rows.length ? 'all' : `${shown.length} shown`} as CSV`}
-        exportDisabled={shown.length === 0}
         busy={busy}
-        onImport={(f) => void importCSV(f)}
-        onExport={exportCSV}
         onDelete={deleteSelected}
       />
-      <ImportIssues results={importResults} />
 
       <div className="table-wrap">
         <table>
@@ -380,7 +278,6 @@ export default function Counts() {
                   )}
                   <td className="left md-sticky">
                     <strong>{r.name || r.display_name}</strong>
-                    {!r.is_active && <span className="chip bad" style={{ marginLeft: 8 }}>Inactive</span>}
                   </td>
                   <td className="mono small">{formatDateTime(r.created_at)}</td>
                   <td className="left small">{r.display_name}</td>

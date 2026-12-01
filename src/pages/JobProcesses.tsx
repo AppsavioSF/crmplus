@@ -16,7 +16,7 @@ import { Loading } from '../components/Loading'
 import { Drawer, DeleteControl } from '../components/Drawer'
 import { RowActionMenu } from '../components/RowActionMenu'
 import { setActive } from '../lib/active'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { DocumentList, countDocuments, uploadDocuments, type DocumentStore } from '../components/documents/DocumentList'
 import { ErrorBanner, FormSection, FullWidth } from '../components/FormKit'
 import { findDuplicate, focusFirstError, isEmail, nameKey, nameProblem, personProblem, placeProblem, requireText, type FieldErrors, searchKey } from '../lib/validate'
@@ -25,11 +25,9 @@ import { DocumentsModal } from '../components/documents/DocumentsModal'
 import { Field } from '../components/PartyForms'
 import { LinkPicker, useLocationOptions } from '../components/LinkPicker'
 import { loadLinkIds, syncLinks } from '../lib/links'
-import { ImportIssues, ListTools, useSelection } from '../components/ListTools'
+import { ListTools, useSelection } from '../components/ListTools'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
-import { bulkDelete, deleteSummary, importCsvFile, importSummary, parseBool } from '../lib/bulk'
-import type { CsvRowResult } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
+import { bulkDelete, deleteSummary } from '../lib/bulk'
 import { GST_STATES, errMessage, isGst, isMobile } from '../lib/party'
 import { formatDate } from '../lib/format'
 import { todayIST } from '../lib/tasks'
@@ -46,13 +44,6 @@ const jobDocStore = (id: string): DocumentStore => ({
 })
 
 type Buyer = { id: string; name: string; is_active: boolean }
-
-const CSV_COLUMNS = [
-  'process_code', 'name', 'short_name', 'buyer', 'station', 'contact_person', 'mobile',
-  'contact_person_2', 'mobile_2', 'office_phone', 'res_phone', 'office_address', 'delivery_address',
-  'gst', 'state_code', 'state', 'pan', 'bank_account', 'company', 'info', 'remarks', 'is_active',
-  'email_1', 'email_2',
-] as const
 
 type Form = {
   record_date: string
@@ -160,7 +151,6 @@ export default function JobProcesses() {
   const [locationFilter, setLocationFilter] = useState('')
   const [buyers, setBuyers] = useState<Buyer[]>([])
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
-  const [importResults, setImportResults] = useState<CsvRowResult[] | null>(null)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -190,10 +180,6 @@ export default function JobProcesses() {
   useEffect(() => {
     void load()
   }, [load])
-
-  const buyerName = useMemo(() => new Map(buyers.map((x) => [x.id, x.name])), [buyers])
-  const stationName = useMemo(() => new Map(stations.map((x) => [x.id, x.name])), [stations])
-  const companyName = useMemo(() => new Map(companies.map((x) => [x.id, x.name])), [companies])
 
   const stateOptions = useMemo(
     () => [...new Set((rows ?? []).map((x) => x.state).filter((s): s is string => Boolean(s?.trim())))].sort((p, q) => p.localeCompare(q)),
@@ -245,61 +231,6 @@ export default function JobProcesses() {
     setBanner(deleteSummary('sizing / delivery address', 'sizing / delivery addresses', result, (id) => names.get(id) ?? id))
     selection.clear()
     await load()
-    setBusy(false)
-  }
-
-  function exportCSV() {
-    const list = (selection.chosen.length > 0 ? shown.filter((x) => selection.isSelected(x.id)) : shown).map((x) => ({
-      ...x,
-      buyer: x.buyer_id ? buyerName.get(x.buyer_id) ?? '' : '',
-      station: x.station_id ? stationName.get(x.station_id) ?? '' : '',
-      company: x.company_id ? companyName.get(x.company_id) ?? '' : '',
-    }))
-    downloadCSV(`job-processes-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(CSV_COLUMNS, list))
-  }
-
-  async function importCSV(file: File) {
-    setBusy(true)
-    setBanner(null)
-    setImportResults(null)
-    const outcome = await importCsvFile(
-      file,
-      (r) => r.get('name'),
-      async (r) => {
-        const stationText = r.get('station')
-        const station = stationText ? stations.find((s) => s.name.toLowerCase() === stationText.toLowerCase()) : null
-        if (stationText && !station) throw new Error(`Station "${stationText}" is not in the Station list`)
-        const companyText = r.get('company')
-        const company = companyText ? companies.find((c) => c.name.toLowerCase() === companyText.toLowerCase()) : null
-        if (companyText && !company) throw new Error(`Company "${companyText}" was not found`)
-        const buyerText = r.get('buyer')
-        const buyer = buyerText ? buyers.find((x) => x.name.toLowerCase() === buyerText.toLowerCase()) : null
-        if (buyerText && !buyer) throw new Error(`Buyer "${buyerText}" was not found`)
-        const gst = r.get('gst').toUpperCase().replace(/\s+/g, '')
-        const f: Form = {
-          ...blank,
-          buyer_id: buyer?.id ?? '',
-          name: r.get('name'), short_name: r.get('short_name'), station_id: station?.id ?? '',
-          office_address: r.get('office_address'), delivery_address: r.get('delivery_address'),
-          contact_person: r.get('contact_person'), mobile: r.get('mobile'), contact_person_2: r.get('contact_person_2'),
-          mobile_2: r.get('mobile_2'), office_phone: r.get('office_phone'), res_phone: r.get('res_phone'),
-          gst, state_code: r.get('state_code') || gst.slice(0, 2), state: r.get('state') || GST_STATES[gst.slice(0, 2)] || '',
-          pan: r.get('pan').toUpperCase(), bank_account: r.get('bank_account'), company_id: company?.id ?? '',
-          info: r.get('info'), remarks: r.get('remarks'), is_active: parseBool(r.get('is_active'), true),
-          email_1: r.get('email_1'), email_2: r.get('email_2'),
-        }
-        const found = Object.values(jobErrors(f, rows ?? [], null, true))
-        if (found.length > 0) throw new Error(found.join(' '))
-        const { error } = await supabase.from('job_processes').insert(payload(f))
-        if (error) throw error
-      },
-    )
-    if ('error' in outcome) setBanner({ kind: 'bad', text: outcome.error })
-    else {
-      setImportResults(outcome.results)
-      setBanner(importSummary(outcome.results))
-      await load()
-    }
     setBusy(false)
   }
 
@@ -361,17 +292,11 @@ export default function JobProcesses() {
 
       <ListTools
         plural="sizing / delivery addresses"
-        canImport={canManage}
         canDelete={canManage}
         selectedCount={selection.chosen.length}
-        exportLabel={`Export ${selection.chosen.length > 0 ? `${selection.chosen.length} selected` : shown.length === rows.length ? 'all' : `${shown.length} shown`} as CSV`}
-        exportDisabled={shown.length === 0}
         busy={busy}
-        onImport={(file) => void importCSV(file)}
-        onExport={exportCSV}
         onDelete={deleteSelected}
       />
-      <ImportIssues results={importResults} />
 
       <div className="table-wrap">
         <table>
@@ -416,10 +341,9 @@ export default function JobProcesses() {
                   )}
                   <td className="left md-sticky">
                     <strong>{x.name}</strong>
-                    {!x.is_active && <span className="chip bad" style={{ marginLeft: 8 }}>Inactive</span>}
                   </td>
                   <td className="mono small">{formatDate(x.record_date ?? x.created_at)}</td>
-                  <td className="small md-wrap" style={{ whiteSpace: 'pre-line' }}>{x.office_address ?? '—'}</td>
+                  <td className="small md-wrap md-address" style={{ whiteSpace: 'pre-line' }}>{x.office_address ?? '—'}</td>
                   <td className="mono small">{x.gst ?? '—'}</td>
                   <td className="small">{x.state ?? '—'}</td>
                   <td className="small">{x.contact_person ?? '—'}</td>
@@ -464,9 +388,7 @@ export default function JobProcesses() {
         />
       )}
       {deleting && (
-        <ConfirmDialog title="Delete record" busy={busy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)}>
-          Delete <strong>{deleting.name}</strong>? This cannot be undone.
-        </ConfirmDialog>
+        <DeleteConfirmDialog note={<>Record: <strong>{deleting.name}</strong>. This can’t be undone.</>} busy={busy} error={delErr} onConfirm={() => void confirmDelete()} onClose={() => setDeleting(null)} />
       )}
       {docsFor && (
         <DocumentsModal

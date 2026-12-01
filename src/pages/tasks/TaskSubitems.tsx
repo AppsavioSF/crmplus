@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { SubitemStatus, TaskSubitem } from '../../api/types'
 import { StatusPill } from '../../components/StatusPill'
+import { DeleteConfirmDialog } from '../../components/ConfirmDialog'
 import { pushToast } from '../../components/Toast'
 import { formatDate } from '../../lib/format'
 import { errMessage } from '../../lib/party'
@@ -62,15 +63,28 @@ export function TaskSubitems({ taskId, canWrite }: { taskId: string; canWrite: b
     await load()
   }
 
+  const [deleting, setDeleting] = useState<TaskSubitem | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+
   async function remove(row: TaskSubitem) {
-    if (!window.confirm(`Delete the subitem "${row.name}"?`)) return
+    setDeleteBusy(true)
     const { error } = await supabase.from('task_subitems').delete().eq('id', row.id)
+    setDeleteBusy(false)
+    setDeleting(null)
     if (error) return pushToast('error', errMessage(error, 'Could not delete the subitem'))
     await load()
   }
 
   return (
     <section className="td-section" aria-label="Subitems">
+      {deleting && (
+        <DeleteConfirmDialog
+          note={<>Subitem: <strong>{deleting.name}</strong></>}
+          busy={deleteBusy}
+          onConfirm={() => void remove(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       <h3>Subitems{rows && rows.length > 0 ? ` (${rows.length})` : ''}</h3>
       {loadError && <div className="alert">{loadError}</div>}
       {rows && rows.length === 0 && !loadError && <p className="td-empty">No subitems.</p>}
@@ -109,7 +123,7 @@ export function TaskSubitems({ taskId, canWrite }: { taskId: string; canWrite: b
                     <td>{r.item_date ? formatDate(r.item_date) : '—'}</td>
                     {canWrite && (
                       <td>
-                        <button type="button" className="btn ghost sm" onClick={() => void remove(r)}>
+                        <button type="button" className="btn ghost sm" onClick={() => setDeleting(r)}>
                           Delete
                         </button>
                       </td>

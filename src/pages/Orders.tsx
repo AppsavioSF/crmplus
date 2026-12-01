@@ -25,7 +25,8 @@ import { OrderFormModal } from '../components/OrderFormModal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { BoardTabs } from '../components/board/BoardTabs'
-import { Avatar, Board, DownloadIcon, StatusPill, ViewSwitch, useStoredState, type BoardColumn } from '../components/board/Board'
+import { Avatar, Board, DownloadIcon, StatusPill, useStoredState, type BoardColumn } from '../components/board/Board'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { cell } from '../components/board/mirrors'
 import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
@@ -65,9 +66,9 @@ export default function DispatchAndBilling() {
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [tab, setTab] = useState<'table' | 'duplicates'>('table')
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
+  /** The status group whose tab is open inside Main table. */
+  const [group, setGroup] = useState<string>(DNB_GROUPS[0]!.value)
   const [ownerFilter, setOwnerFilter] = useStoredState('dnb.owner', '')
-  const [view, setView] = useStoredState<'table' | 'kanban'>('dnb.view', 'table')
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -110,16 +111,15 @@ export default function DispatchAndBilling() {
   useEffect(() => {
     if (openId && rows) {
       const hit = rows.find((x) => x.id === openId)
-      if (hit) setDetails(hit)
+      if (hit) { setTab('table'); setGroup(dnbGroup(hit)); setDetails(hit) }
       setParams({}, { replace: true })
     }
   }, [openId, rows, setParams])
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (rows ?? []).filter(
       (x) =>
-        (!statusFilter || dnbGroup(x) === statusFilter) &&
         (!ownerFilter || x.person_id === ownerFilter) &&
         (!q ||
         x.order_no.toLowerCase().includes(q) ||
@@ -131,7 +131,30 @@ export default function DispatchAndBilling() {
         (countName.get(x.count_id) ?? '').toLowerCase().includes(q) ||
         (x.vehicle_no ?? '').toLowerCase().includes(q)),
     )
-  }, [rows, search, statusFilter, ownerFilter, scs, buyerName, supplierName, countName])
+  }, [rows, search, ownerFilter, scs, buyerName, supplierName, countName])
+  const groupCount = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const x of matching) n.set(dnbGroup(x), (n.get(dnbGroup(x)) ?? 0) + 1)
+    return n
+  }, [matching])
+  // Main table: the open status tab. Duplicate Checks: every duplicate, whatever its status.
+  const shown = useMemo(
+    () => (tab === 'duplicates' ? matching.filter((x) => x.is_duplicate) : matching.filter((x) => dnbGroup(x) === group)),
+    [matching, group, tab],
+  )
+  const paging = usePaging(shown, [tab, group, ownerFilter, search].join('|'))
+  const activeGroup = DNB_GROUPS.find((g) => g.value === group) ?? DNB_GROUPS[0]!
+  const ownerFilters: FilterDef[] = [
+    {
+      name: 'owner',
+      label: 'Owner',
+      allLabel: 'All owners',
+      options: [
+        ...(me ? [{ value: me.id, label: 'My items' }] : []),
+        ...people.filter((p) => p.id !== me?.id).map((p) => ({ value: p.id, label: p.name })),
+      ],
+    },
+  ]
 
   async function startDispatch(x: Order) {
     setBanner(null)
@@ -245,11 +268,8 @@ export default function DispatchAndBilling() {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Dispatch and Billing</h1>
-          <p className="page-sub">One item per Sales Confirmation. Add the billing and transport, then record each dispatch.</p>
-        </div>
+      <header className="page-head page-head-center">
+        <h1>Dispatch and Billing</h1>
         {canManage && (
           <button className="btn primary" type="button" onClick={() => setFormFor('new')}>
             + New item
@@ -274,51 +294,52 @@ export default function DispatchAndBilling() {
       )}
 
       {(tab === 'table' || tab === 'duplicates') && (<>
-      <div className="board-toolbar">
-        <ViewSwitch view={view} onChange={setView} />
-        <input className="toolbar-search" aria-label="Search items" placeholder="Search item, invoice, SC, buyer, supplier, vehicle" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All statuses</option>
-          {DNB_GROUPS.map((g) => (<option key={g.value} value={g.value}>{g.label}</option>))}
-        </select>
-        <select aria-label="Owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
-          <option value="">All owners</option>
-          {me && <option value={me.id}>My items</option>}
-          {people.filter((p) => p.id !== me?.id).map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-        </select>
-        <button className="btn sm" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-          <DownloadIcon />Export {shown.length === rows.length ? 'all' : `${shown.length} shown`}
-        </button>
-        <span className="push" />
-      </div>
+      {tab === 'table' && (
+        <BoardTabs
+          variant="sub"
+          label="Dispatch status groups"
+          tabs={DNB_GROUPS.map((g) => ({ key: g.value, label: g.label, count: groupCount.get(g.value) ?? 0 }))}
+          active={group}
+          onChange={setGroup}
+        />
+      )}
 
-      <Board
-        rows={tab === 'duplicates' ? shown.filter((x) => x.is_duplicate) : shown}
-        groups={DNB_GROUPS}
-        groupOf={dnbGroup}
-        columns={columns}
-        rowKey={(x) => x.id}
-        onOpen={(x) => setDetails(x)}
-        rowOpens={false}
-        view={view}
-        emptyText={tab === 'duplicates' ? 'No duplicate invoice numbers.' : rows.length === 0 ? 'Nothing yet. Open a complete Sales Confirmation and choose “Create Dispatch and Billing”.' : 'No item matches.'}
-        card={(x) => (
-          <>
-            <span className="kcard-top">
-              <span className="mono small">{x.order_no}</span>
-              <span className="mono small muted">{scs.get(x.sales_confirmation_id) ?? ''}</span>
-              <RowActionMenu label={`Actions for ${x.order_no}`} actions={actionsFor(x)} />
-            </span>
-            <strong className="kcard-title">{buyerName.get(x.buyer_id) ?? '—'}</strong>
-            <span className="small muted">from {supplierName.get(x.supplier_id) ?? '—'}</span>
-            <Progress done={x.dispatched_qty} total={x.quantity} uom={x.uom} />
-            <span className="kcard-foot mono small">
-              <span>{x.invoice_no ?? 'no invoice'}</span>
-              <span>₹{inr(x.total_amount, 0)}</span>
-            </span>
-          </>
-        )}
-      />
+      <section className="card grid-card" aria-label={tab === 'duplicates' ? 'Duplicate Checks' : activeGroup.label}>
+        <GridToolbar
+          title={tab === 'duplicates' ? 'Duplicate Checks' : activeGroup.label}
+          total={shown.length}
+          singular="item"
+          plural="items"
+          query={search}
+          onQuery={setSearch}
+          searchPlaceholder="Search item, invoice, SC, buyer, supplier, vehicle"
+          filters={ownerFilters}
+          values={{ owner: ownerFilter }}
+          onFilter={(_name, value) => setOwnerFilter(value)}
+          onClear={() => setOwnerFilter('')}
+        >
+          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
+            <DownloadIcon />Export {shown.length} shown
+          </button>
+        </GridToolbar>
+
+        <Board
+          key={`${tab}:${group}`}
+          flat
+          maxRows={5}
+          rows={paging.visible}
+          groups={DNB_GROUPS}
+          groupOf={dnbGroup}
+          columns={columns}
+          rowKey={(x) => x.id}
+          onOpen={(x) => setDetails(x)}
+          rowOpens={false}
+          view="table"
+          emptyText={tab === 'duplicates' ? 'No duplicate invoice numbers.' : rows.length === 0 ? 'Nothing yet. Open a complete Sales Confirmation and choose “Create Dispatch and Billing”.' : `No ${activeGroup.label} items match that search or filter.`}
+        />
+
+        <GridPager {...paging.pager} singular="item" plural="items" />
+      </section>
       </>)}
 
       {formFor && (

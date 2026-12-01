@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { DeleteConfirmDialog } from './ConfirmDialog'
 
 /** The slide-in panel used for create/edit forms (same markup the Companies
  *  screen uses, shared so the new screens do not each carry a copy). */
@@ -52,7 +53,7 @@ export function Drawer({
   )
 }
 
-/** Two-step delete: the first click asks, the second does it. */
+/** Delete button for a drawer: it asks in the shared "Confirm Delete" modal first. */
 export function DeleteControl({
   label,
   name,
@@ -65,22 +66,21 @@ export function DeleteControl({
   onConfirm: () => void
 }) {
   const [confirming, setConfirming] = useState(false)
-  if (!confirming) {
-    return (
+  // A successful delete closes the drawer (and this dialog with it); a failed one ends with
+  // busy back to false, so close the dialog then and let the drawer show its error.
+  const wasBusy = useRef(busy)
+  useEffect(() => {
+    if (wasBusy.current && !busy) setConfirming(false)
+    wasBusy.current = busy
+  }, [busy])
+  return (
+    <>
       <button className="btn danger push" type="button" onClick={() => setConfirming(true)} disabled={busy}>
         {label}
       </button>
-    )
-  }
-  return (
-    <span className="push" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-      <span className="field-warn">Delete {name}?</span>
-      <button className="btn danger" type="button" onClick={onConfirm} disabled={busy}>
-        {busy ? 'Deleting…' : 'Yes, delete it'}
-      </button>
-      <button className="btn ghost" type="button" onClick={() => setConfirming(false)} disabled={busy}>
-        Cancel
-      </button>
-    </span>
+      {confirming && (
+        <DeleteConfirmDialog note={<>Record: <strong>{name}</strong></>} busy={busy} onConfirm={onConfirm} onClose={() => setConfirming(false)} />
+      )}
+    </>
   )
 }

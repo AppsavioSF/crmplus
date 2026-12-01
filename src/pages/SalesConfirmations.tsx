@@ -19,16 +19,17 @@ import type { CountRow, JobProcess, PaymentTerm, Transporter } from '../api/type
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { useSelection } from '../components/ListTools'
-import { Board, DownloadIcon, StatusPill, ViewSwitch, useStoredState, type BoardColumn } from '../components/board/Board'
+import { Board, DownloadIcon, StatusPill, useStoredState, type BoardColumn } from '../components/board/Board'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { MIRROR_PARTY_COLS, cell } from '../components/board/mirrors'
 import { bulkDelete, deleteSummary } from '../lib/bulk'
 import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
 import { formatDateTime } from '../lib/format'
-import { SC_GROUPS, SC_STAGES, dispatchStatus, inr, rateText, saleTypeLabel, scGroup, scStage, uomLabel } from '../lib/deals'
+import { SC_GROUPS, SC_STAGES, dispatchStatus, rateText, saleTypeLabel, scGroup, scStage, uomLabel } from '../lib/deals'
 import { ScDetails } from '../components/sc/ScDetails'
 import { ScFormModal } from '../components/sc/ScFormModal'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { ConfirmDialog, DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { BulkSendDrawer } from '../components/sc/BulkSendDrawer'
 import { BoardTabs } from '../components/board/BoardTabs'
@@ -66,11 +67,11 @@ export default function SalesConfirmations() {
   const [rowBusy, setRowBusy] = useState(false)
   const [rowError, setRowError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
+  /** The confirmation group whose tab is open inside Main table. */
+  const [group, setGroup] = useState<string>(SC_GROUPS[0]!.value)
   const [ownerFilter, setOwnerFilter] = useStoredState('sc.owner', '')
   const [people, setPeople] = useState<{ id: string; name: string }[]>([])
   const [tab, setTab] = useState<'table'>('table')
-  const [view, setView] = useStoredState<'table' | 'kanban'>('sc.view', 'table')
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -122,7 +123,7 @@ export default function SalesConfirmations() {
   useEffect(() => {
     if (!openId || !rows) return
     const found = rows.find((x) => x.id === openId)
-    if (found) setDetails(found)
+    if (found) { setGroup(scGroup(found)); setDetails(found) }
     setParams({}, { replace: true })
   }, [openId, rows, setParams])
 
@@ -134,11 +135,10 @@ export default function SalesConfirmations() {
   const jobName = useMemo(() => nm(jobs), [jobs])
   const termNameMap = useMemo(() => nm(terms), [terms])
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (rows ?? []).filter(
       (x) =>
-        (!statusFilter || scGroup(x) === statusFilter) &&
         (!ownerFilter || x.created_by === ownerFilter) &&
         (!q ||
           x.sc_no.toLowerCase().includes(q) ||
@@ -149,7 +149,26 @@ export default function SalesConfirmations() {
           (x.payment_term_id ? termNameMap.get(x.payment_term_id) ?? '' : '').toLowerCase().includes(q) ||
           (x.vehicle_no ?? '').toLowerCase().includes(q)),
     )
-  }, [rows, search, statusFilter, ownerFilter, supplierName, buyerName, countName, termNameMap, scLines])
+  }, [rows, search, ownerFilter, supplierName, buyerName, countName, termNameMap, scLines])
+  const groupCount = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const x of matching) n.set(scGroup(x), (n.get(scGroup(x)) ?? 0) + 1)
+    return n
+  }, [matching])
+  const shown = useMemo(() => matching.filter((x) => scGroup(x) === group), [matching, group])
+  const paging = usePaging(shown, [group, ownerFilter, search].join('|'))
+  const activeGroup = SC_GROUPS.find((g) => g.value === group) ?? SC_GROUPS[0]!
+  const ownerFilters: FilterDef[] = [
+    {
+      name: 'owner',
+      label: 'Owner',
+      allLabel: 'All owners',
+      options: [
+        ...(me ? [{ value: me.id, label: 'My confirmations' }] : []),
+        ...people.filter((p) => p.id !== me?.id).map((p) => ({ value: p.id, label: p.name })),
+      ],
+    },
+  ]
 
   const selection = useSelection(useMemo(() => shown.map((x) => x.id), [shown]))
 
@@ -325,11 +344,8 @@ export default function SalesConfirmations() {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Sales Confirmation</h1>
-          <p className="page-sub">Confirmations sent to the supplier on the buyer’s behalf, then again with delivery details.</p>
-        </div>
+      <header className="page-head page-head-center">
+        <h1>Sales Confirmation</h1>
         {canManage && (
           <button className="btn primary" type="button" onClick={() => setFormFor('new')}>
             + New confirmation
@@ -347,58 +363,57 @@ export default function SalesConfirmations() {
       <BoardTabs tabs={[{ key: 'table', label: 'Main table' }]} active={tab} onChange={() => setTab('table')} />
 
       {tab === 'table' && (<>
-      <div className="board-toolbar">
-        <ViewSwitch view={view} onChange={setView} />
-        <input className="toolbar-search" aria-label="Search confirmations" placeholder="Search no., supplier, buyer, count, vehicle" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All statuses</option>
-          {SC_GROUPS.map((g) => (<option key={g.value} value={g.value}>{g.label}</option>))}
-        </select>
-        <select aria-label="Owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
-          <option value="">All owners</option>
-          {me && <option value={me.id}>My confirmations</option>}
-          {people.filter((p) => p.id !== me?.id).map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-        </select>
-        <button className="btn sm" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-          <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : shown.length === rows.length ? 'all' : `${shown.length} shown`}
-        </button>
-        <span className="push" />
-        {canManage && chosen > 0 && (
-          <button className="btn primary sm" type="button" onClick={() => setBulk(true)}>Send {chosen} selected</button>
-        )}
-        {canManage && chosen > 0 && (
-          <button className="btn sm" type="button" onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
-        )}
-      </div>
-
-      <Board
-        rows={shown}
-        groups={SC_GROUPS}
-        groupOf={scGroup}
-        columns={columns}
-        rowKey={(x) => x.id}
-        onOpen={(x) => setDetails(x)}
-        rowOpens={false}
-        view={view}
-        selection={canManage && view === 'table' ? selection : undefined}
-        emptyText={rows.length === 0 ? 'No sales confirmations yet. Create one from an Approved deal, or start one here.' : 'No confirmation matches.'}
-        card={(x) => (
-          <>
-            <span className="kcard-top">
-              <span className="mono small">{x.sc_no}</span>
-              <span className="small muted">{saleTypeLabel(x.sale_type)}</span>
-              <RowActionMenu label={`Actions for ${x.sc_no}`} actions={actionsFor(x)} />
-            </span>
-            <strong className="kcard-title">{x.supplier_id ? supplierName.get(x.supplier_id) ?? '—' : '—'}</strong>
-            <span className="small muted">to {x.buyer_id ? buyerName.get(x.buyer_id) ?? '—' : '—'}</span>
-            <span className="small">{x.count_id ? countName.get(x.count_id) ?? '' : ''}</span>
-            <span className="kcard-foot mono small">
-              <span>{x.quantity === null ? '—' : `${inr(x.quantity)} ${uomLabel(x.uom)}`}</span>
-              <span>₹{inr(x.sc_value, 0)}</span>
-            </span>
-          </>
-        )}
+      <BoardTabs
+        variant="sub"
+        label="Confirmation groups"
+        tabs={SC_GROUPS.map((g) => ({ key: g.value, label: g.label, count: groupCount.get(g.value) ?? 0 }))}
+        active={group}
+        onChange={(k) => { setGroup(k); selection.clear(); setConfirmDelete(false) }}
       />
+
+      <section className="card grid-card" aria-label={activeGroup.label}>
+        <GridToolbar
+          title={activeGroup.label}
+          total={shown.length}
+          singular="confirmation"
+          plural="confirmations"
+          query={search}
+          onQuery={setSearch}
+          searchPlaceholder="Search no., supplier, buyer, count, vehicle"
+          filters={ownerFilters}
+          values={{ owner: ownerFilter }}
+          onFilter={(_name, value) => setOwnerFilter(value)}
+          onClear={() => setOwnerFilter('')}
+        >
+          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
+            <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : `${shown.length} shown`}
+          </button>
+          {canManage && chosen > 0 && (
+            <button className="btn primary" type="button" onClick={() => setBulk(true)}>Send {chosen} selected</button>
+          )}
+          {canManage && chosen > 0 && (
+            <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
+          )}
+        </GridToolbar>
+
+        <Board
+          key={group}
+          flat
+          maxRows={5}
+          rows={paging.visible}
+          groups={SC_GROUPS}
+          groupOf={scGroup}
+          columns={columns}
+          rowKey={(x) => x.id}
+          onOpen={(x) => setDetails(x)}
+          rowOpens={false}
+          view="table"
+          selection={canManage ? selection : undefined}
+          emptyText={rows.length === 0 ? 'No sales confirmations yet. Create one from an Approved deal, or start one here.' : `No confirmations in ${activeGroup.label} match that search or filter.`}
+        />
+
+        <GridPager {...paging.pager} singular="confirmation" plural="confirmations" />
+      </section>
       </>)}
 
       {formFor && (
@@ -446,9 +461,13 @@ export default function SalesConfirmations() {
       )}
 
       {deleting && (
-        <ConfirmDialog title={`Delete ${deleting.sc_no}?`} busy={rowBusy} error={rowError} onConfirm={() => void deleteSc()} onClose={() => setDeleting(null)}>
-          This cannot be undone. Only an incomplete draft can be deleted.
-        </ConfirmDialog>
+        <DeleteConfirmDialog
+          note={<>Sales Confirmation: <strong>{deleting.sc_no}</strong>. This can’t be undone. Only an incomplete draft can be deleted.</>}
+          busy={rowBusy}
+          error={rowError}
+          onConfirm={() => void deleteSc()}
+          onClose={() => setDeleting(null)}
+        />
       )}
 
       {cancelling && (
@@ -458,14 +477,18 @@ export default function SalesConfirmations() {
       )}
 
       {confirmDelete && (
-        <ConfirmDialog title={`Delete ${chosen} selected confirmation${chosen === 1 ? '' : 's'}?`} busy={busy} onConfirm={() => void deleteSelected()} onClose={() => setConfirmDelete(false)}>
-          Only incomplete drafts can be deleted; the others are skipped and reported.
-        </ConfirmDialog>
+        <DeleteConfirmDialog
+          count={chosen}
+          note={<>{chosen} confirmation{chosen === 1 ? '' : 's'} selected. Only incomplete drafts can be deleted; the others are skipped and reported.</>}
+          busy={busy}
+          onConfirm={() => void deleteSelected()}
+          onClose={() => setConfirmDelete(false)}
+        />
       )}
 
       {bulk && (
         <BulkSendDrawer
-          rows={(rows ?? []).filter((x) => selection.isSelected(x.id))}
+          rows={shown.filter((x) => selection.chosen.includes(x.id))}
           lineRows={scLines}
           suppliers={suppliers}
           buyers={buyers}

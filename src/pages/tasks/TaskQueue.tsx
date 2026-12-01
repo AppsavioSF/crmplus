@@ -6,13 +6,15 @@
  *  exactly that board's columns from lib/taskBoards.ts, in monday's order and
  *  with monday's labels. The 'all' and 'mine' views keep the generic columns. */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import type { Task, TaskPriority, TaskStatus } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { Loading } from '../../components/Loading'
+import { CappedTableWrap } from '../../components/CappedTableWrap'
 import { GridPager, GridToolbar, usePaging } from '../../components/GridKit'
+import { BoardTabs } from '../../components/board/BoardTabs'
 import { useSelection } from '../../components/ListTools'
 import { Modal } from '../../components/Modal'
 import { RowActionMenu, type RowAction } from '../../components/RowActionMenu'
@@ -195,6 +197,7 @@ export function TaskQueue({
   onOpen,
   onChanged,
   onRows,
+  createRequest = 0,
 }: {
   view: TaskView
   filter: string | null
@@ -203,6 +206,8 @@ export function TaskQueue({
   onChanged: () => void
   /** Called with the loaded rows, so the page can compute its board summary cards. */
   onRows?: (rows: TaskRow[]) => void
+  /** Bumped by the page's "+ New" button: open the create form. */
+  createRequest?: number
 }) {
   const { me, can } = useAuth()
   const canManage = can('task.manage')
@@ -238,6 +243,13 @@ export function TaskQueue({
   const [reassign, setReassign] = useState<TaskRow | null>(null)
   const [bulkAssignee, setBulkAssignee] = useState('')
   const [bulkStatus, setBulkStatus] = useState('')
+  // React to a click on the page's "+ New" button only (not to the value it had when this mounted).
+  const seenCreate = useRef(createRequest)
+  useEffect(() => {
+    if (createRequest === seenCreate.current) return
+    seenCreate.current = createRequest
+    if (canCreate) setCreating(true)
+  }, [createRequest, canCreate])
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -273,10 +285,9 @@ export function TaskQueue({
     setPriority('')
   }, [view.key])
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const today = todayIST()
     const q = search.trim().toLowerCase()
-    const wanted = status ? statusText(status as TaskStatus) : ''
     return (rows ?? []).filter((t) => {
       if (view.types && !view.types.includes(t.task_type)) return false
       if (view.mine && t.assigned_to !== myId) return false
@@ -304,7 +315,6 @@ export function TaskQueue({
           break
       }
 
-      if (status && statusText(t.status) !== wanted) return false
       if (type && t.task_type !== type) return false
       if (assignee && t.assigned_to !== assignee) return false
       if (priority && t.priority !== priority) return false
@@ -318,7 +328,21 @@ export function TaskQueue({
       }
       return true
     })
-  }, [rows, view, filter, myId, proofTypes, search, status, type, assignee, priority, statusText])
+  }, [rows, view, filter, myId, proofTypes, search, type, assignee, priority])
+
+  // Status subtabs: one per status the board names (monday's "Working on it" covers To do and In progress).
+  const statusTabs = useMemo(
+    () => [
+      { key: '', label: 'All', count: matching.length },
+      ...statusOptions.map((o) => ({ key: o.value, label: o.label, count: matching.filter((t) => statusText(t.status) === o.label).length })),
+    ],
+    [matching, statusOptions, statusText],
+  )
+  const activeStatus = statusTabs.find((t) => t.key === status) ?? statusTabs[0]!
+  const shown = useMemo(
+    () => (status ? matching.filter((t) => statusText(t.status) === statusText(status as TaskStatus)) : matching),
+    [matching, status, statusText],
+  )
 
   const paging = usePaging(shown, `${view.key}|${filter}|${search}|${status}|${type}|${assignee}|${priority}`)
   const selection = useSelection(useMemo(() => shown.map((t) => t.id), [shown]))
@@ -364,12 +388,6 @@ export function TaskQueue({
 
   const showTypeFilter = !view.types
   const filters = [
-    {
-      name: 'status',
-      label: 'Status',
-      allLabel: 'All statuses',
-      options: statusOptions,
-    },
     ...(showTypeFilter
       ? [
           {
@@ -713,7 +731,18 @@ export function TaskQueue({
   const colCount = (board ? board.columns.length : 9) + 1
 
   return (
-    <section className="md-pane tk-card">
+    <>
+    <BoardTabs
+      variant="sub"
+      label="Task statuses"
+      tabs={statusTabs.map((t) => ({ key: t.key || 'all', label: t.label, count: t.count }))}
+      active={status || 'all'}
+      onChange={(k) => {
+        setStatus(k === 'all' ? '' : k)
+        selection.clear()
+      }}
+    />
+    <section className="md-pane tk-card" aria-label={activeStatus.key ? activeStatus.label : (board?.title ?? view.label)}>
       {creating && (
         <TaskForm
           defaultType={defaultType}
@@ -738,7 +767,7 @@ export function TaskQueue({
       )}
 
       <GridToolbar
-        title={board?.title ?? view.label}
+        title={activeStatus.key ? activeStatus.label : (board?.title ?? view.label)}
         subtitle={subtitle}
         total={shown.length}
         singular={SINGULAR}
@@ -747,15 +776,13 @@ export function TaskQueue({
         onQuery={setSearch}
         searchPlaceholder={board ? 'Search name, buyer, supplier, invoice or order' : 'Search task no, title, buyer or order'}
         filters={filters}
-        values={{ status, type, assignee, priority }}
+        values={{ type, assignee, priority }}
         onFilter={(name, value) => {
-          if (name === 'status') setStatus(value)
-          else if (name === 'type') setType(value)
+          if (name === 'type') setType(value)
           else if (name === 'assignee') setAssignee(value)
           else if (name === 'priority') setPriority(value as TaskPriority | '')
         }}
         onClear={() => {
-          setStatus('')
           setType('')
           setAssignee('')
           setPriority('')
@@ -764,11 +791,6 @@ export function TaskQueue({
         <button className="btn" type="button" onClick={exportCSV} disabled={shown.length === 0}>
           {selection.chosen.length > 0 ? `Export ${selection.chosen.length}` : 'Export'}
         </button>
-        {canCreate && (
-          <button className="btn primary" type="button" onClick={() => setCreating(true)}>
-            {board?.newLabel ?? 'New task'}
-          </button>
-        )}
       </GridToolbar>
 
       {filter && FILTER_LABEL[filter] && (
@@ -783,7 +805,7 @@ export function TaskQueue({
         </div>
       )}
 
-      <div className="table-wrap">
+      <CappedTableWrap>
         <table className={board ? 'tk-board' : undefined}>
           <thead>
             <tr>
@@ -899,7 +921,7 @@ export function TaskQueue({
             )}
           </tbody>
         </table>
-      </div>
+      </CappedTableWrap>
 
       {selection.chosen.length > 0 && (
         <div className="bulk-bar" role="region" aria-label="Bulk actions">
@@ -948,6 +970,7 @@ export function TaskQueue({
 
       <GridPager {...paging.pager} singular={SINGULAR} plural={PLURAL} />
     </section>
+    </>
   )
 }
 

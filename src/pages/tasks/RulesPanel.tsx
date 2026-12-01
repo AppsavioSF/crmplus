@@ -13,6 +13,7 @@ import { errMessage } from '../../lib/party'
 import { useAuth } from '../../auth/AuthProvider'
 import type { MessageTemplate, TaskRule, TaskRuleRun } from '../../api/types'
 import { GridToolbar } from '../../components/GridKit'
+import { CappedTableWrap } from '../../components/CappedTableWrap'
 import { Field } from '../../components/PartyForms'
 import { Modal } from '../../components/Modal'
 import { StatusPill } from '../../components/StatusPill'
@@ -164,7 +165,6 @@ function RulesCard() {
     <section className="md-pane tk-card" aria-label="Reminder rules">
       <GridToolbar
         title="Reminder and escalation rules"
-        subtitle="Thresholds the scheduler uses to raise reminders and chase unpaid accounts."
         total={shown.length}
         singular="rule"
         plural="rules"
@@ -174,7 +174,7 @@ function RulesCard() {
       />
       {loadError && <div className="alert">{loadError}</div>}
       {!canManage && <div className="notice small">You can see the rules, but changing them needs the “Create and manage tasks” permission.</div>}
-      <div className="table-wrap">
+      <CappedTableWrap>
         <table>
           <thead>
             <tr>
@@ -280,7 +280,7 @@ function RulesCard() {
             )}
           </tbody>
         </table>
-      </div>
+      </CappedTableWrap>
     </section>
   )
 }
@@ -293,6 +293,7 @@ function RunLogCard() {
   const [rows, setRows] = useState<TaskRuleRun[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [only, setOnly] = useState<'all' | 'fired' | 'failed'>('fired')
+  const [query, setQuery] = useState('')
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.from('task_rule_runs').select('*').order('run_at', { ascending: false }).limit(150)
@@ -312,30 +313,45 @@ function RunLogCard() {
   if (!can('task.manage')) return null
   if (!rows) return <p className="muted small">Loading the rule log…</p>
   const lastRun = rows.find((r) => r.outcome === 'summary')
-  const shown = rows.filter((r) => (only === 'all' ? true : r.outcome === only))
+  const q = query.trim().toLowerCase()
+  const shown = rows.filter(
+    (r) =>
+      (only === 'all' ? true : r.outcome === only) &&
+      (!q || `${r.rule_key === 'run' ? 'Scheduler run' : r.rule_key} ${r.detail ? JSON.stringify(r.detail) : ''}`.toLowerCase().includes(q)),
+  )
 
   return (
     <section className="md-pane tk-card" aria-label="Rule log">
-      <div className="gk-head">
-        <div className="gk-title">
-          <h2>Rule log</h2>
-          <p>
-            {lastRun ? `Last run ${formatDateTime(lastRun.run_at)}.` : 'No run recorded yet.'} The scheduler runs every 15 minutes; a rule fires at its time (India time) once per date.
-          </p>
-        </div>
-        <div className="td-row">
-          <select value={only} onChange={(e) => setOnly(e.target.value as typeof only)} aria-label="Show">
-            <option value="fired">Fired</option>
-            <option value="failed">Failed</option>
-            <option value="all">Everything</option>
-          </select>
-          <button type="button" className="btn ghost sm" onClick={() => void load()}>
-            Refresh
-          </button>
-        </div>
-      </div>
+      <GridToolbar
+        title="Rule log"
+        subtitle={`${shown.length} ${shown.length === 1 ? 'entry' : 'entries'} · ${lastRun ? `Last run ${formatDateTime(lastRun.run_at)}` : 'No run recorded yet'}`}
+        total={shown.length}
+        singular="entry"
+        plural="entries"
+        query={query}
+        onQuery={setQuery}
+        searchPlaceholder="Search rule or detail"
+        filters={[
+          {
+            name: 'show',
+            label: 'Show',
+            allLabel: 'Everything',
+            options: [
+              { value: 'fired', label: 'Fired' },
+              { value: 'failed', label: 'Failed' },
+            ],
+          },
+        ]}
+        values={{ show: only === 'all' ? '' : only }}
+        onFilter={(_name, value) => setOnly((value || 'all') as typeof only)}
+        onClear={() => setOnly('all')}
+      >
+        <button type="button" className="btn" onClick={() => void load()}>
+          Refresh
+        </button>
+      </GridToolbar>
       {error && <div className="alert">{error}</div>}
-      <div className="table-wrap">
+      <CappedTableWrap>
         <table>
           <thead>
             <tr>
@@ -369,7 +385,7 @@ function RunLogCard() {
             )}
           </tbody>
         </table>
-      </div>
+      </CappedTableWrap>
     </section>
   )
 }
@@ -418,12 +434,13 @@ function TemplatesCard() {
           <div className="gk-title">
             <h2>Message templates</h2>
             <p>
-              {rows.length} {rows.length === 1 ? 'template' : 'templates'}. WhatsApp templates must also exist, with the same wording, in Meta Business Manager.
+              {rows.length} {rows.length === 1 ? 'template' : 'templates'}
             </p>
           </div>
         </div>
         {loadError && <div className="alert">{loadError}</div>}
-        <div className="table-wrap">
+        <div className="notice small">WhatsApp templates must also exist, with the same wording, in Meta Business Manager.</div>
+        <CappedTableWrap>
           <table>
             <thead>
               <tr>
@@ -469,7 +486,7 @@ function TemplatesCard() {
               )}
             </tbody>
           </table>
-        </div>
+        </CappedTableWrap>
       </section>
     </>
   )

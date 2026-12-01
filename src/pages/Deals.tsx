@@ -17,12 +17,13 @@ import type { CountRow, Deal, DealChange, PaymentTerm } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { Drawer } from '../components/Drawer'
-import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { DealFormModal, mapsUrl } from '../components/DealFormModal'
 import { useSelection } from '../components/ListTools'
 import { ActivityPanel, useProfileNames } from '../components/PartyExtras'
-import { Avatar, Board, DownloadIcon, StatusPill, ViewSwitch, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
+import { Avatar, Board, DownloadIcon, StatusPill, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { MIRROR_PARTY_COLS, cell, type MirrorParty } from '../components/board/mirrors'
 import { BoardTabs } from '../components/board/BoardTabs'
 import { DealDocuments } from '../components/DealDocuments'
@@ -92,8 +93,8 @@ export default function Deals() {
   const [tab, setTab] = useState<'table'>('table')
   const [search, setSearch] = useState('')
   const [ownerFilter, setOwnerFilter] = useStoredState('deals.owner', '')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [view, setView] = useStoredState<'table' | 'kanban'>('deals.view', 'table')
+  /** The deal stage whose tab is open inside Main table. */
+  const [group, setGroup] = useState<string>(DEAL_GROUPS[0]!.value)
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -141,7 +142,7 @@ export default function Deals() {
     }
     if (!openId || !deals) return
     const found = deals.find((x) => x.id === openId)
-    if (found) { setTab('table'); setDetails(found) }
+    if (found) { setTab('table'); setGroup(found.status); setDetails(found) }
     setParams({}, { replace: true })
   }, [openId, wantNew, deals, setParams, canCreate])
 
@@ -150,19 +151,37 @@ export default function Deals() {
   const countName = useMemo(() => new Map(counts.map((x) => [x.id, x.display_name])), [counts])
   const personName = useMemo(() => new Map(people.map((x) => [x.id, x.name])), [people])
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (deals ?? []).filter(
       (x) =>
         (!ownerFilter || x.owner_id === ownerFilter) &&
-        (!statusFilter || x.status === statusFilter) &&
         (!q ||
           x.deal_no.toLowerCase().includes(q) ||
           ((x.buyer_id ? buyerName.get(x.buyer_id) ?? '' : '')).toLowerCase().includes(q) ||
           (x.supplier_id ? supplierName.get(x.supplier_id) ?? '' : '').toLowerCase().includes(q) ||
           (countName.get(x.count_id ?? '') ?? '').toLowerCase().includes(q)),
     )
-  }, [deals, search, ownerFilter, statusFilter, buyerName, supplierName, countName])
+  }, [deals, search, ownerFilter, buyerName, supplierName, countName])
+  const groupCount = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const x of matching) n.set(x.status, (n.get(x.status) ?? 0) + 1)
+    return n
+  }, [matching])
+  const shown = useMemo(() => matching.filter((x) => x.status === group), [matching, group])
+  const paging = usePaging(shown, [group, ownerFilter, search].join('|'))
+  const activeGroup = DEAL_GROUPS.find((g) => g.value === group) ?? DEAL_GROUPS[0]!
+  const ownerFilters: FilterDef[] = [
+    {
+      name: 'owner',
+      label: 'Owner',
+      allLabel: 'All owners',
+      options: [
+        ...(me ? [{ value: me.id, label: 'My deals' }] : []),
+        ...people.filter((p) => p.id !== me?.id).map((p) => ({ value: p.id, label: p.name })),
+      ],
+    },
+  ]
 
   const selection = useSelection(useMemo(() => shown.map((x) => x.id), [shown]))
 
@@ -301,11 +320,8 @@ export default function Deals() {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Deals</h1>
-          <p className="page-sub">Every trade from enquiry to approval. Approved deals become Sales Confirmations.</p>
-        </div>
+      <header className="page-head page-head-center">
+        <h1>Deals</h1>
         {canCreate && (
           <button className="btn primary" type="button" onClick={() => { setTab('table'); setFormFor('new') }}>
             + New deal
@@ -323,55 +339,54 @@ export default function Deals() {
       <BoardTabs tabs={[{ key: 'table', label: 'Main table' }]} active={tab} onChange={() => setTab('table')} />
 
       {tab === 'table' && (<>
-      <div className="board-toolbar">
-        <ViewSwitch view={view} onChange={setView} />
-        <input className="toolbar-search" aria-label="Search deals" placeholder="Search deal, buyer, supplier, count" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All statuses</option>
-          {DEAL_GROUPS.map((g) => (<option key={g.value} value={g.value}>{g.label}</option>))}
-        </select>
-        <select aria-label="Owner" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
-          <option value="">All owners</option>
-          {me && <option value={me.id}>My deals</option>}
-          {people.filter((p) => p.id !== me?.id).map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-        </select>
-        <button className="btn sm" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-          <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : shown.length === deals.length ? 'all' : `${shown.length} shown`}
-        </button>
-        <span className="push" />
-        {canCreate && chosen > 0 && (
-          <button className="btn sm" type="button" onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
-        )}
-      </div>
-
-      <Board
-        rows={shown}
-        groups={groups}
-        groupOf={(x) => x.status}
-        columns={columns}
-        rowKey={(x) => x.id}
-        onOpen={(x) => setDetails(x)}
-        rowOpens={false}
-        view={view}
-        selection={canCreate && view === 'table' ? selection : undefined}
-        emptyText={deals.length === 0 ? 'No deals yet. Start one with “+ New deal”.' : 'No deal matches that search.'}
-        card={(x) => (
-          <>
-            <span className="kcard-top">
-              <span className="mono small">{x.deal_no}</span>
-              <Avatar name={x.owner_id ? personName.get(x.owner_id) : undefined} />
-              <RowActionMenu label={`Actions for ${x.deal_no}`} actions={actionsFor(x)} />
-            </span>
-            <strong className="kcard-title">{x.buyer_id ? buyerName.get(x.buyer_id) ?? '—' : 'Buyer not picked'}</strong>
-            <span className="small muted">{x.supplier_id ? `from ${supplierName.get(x.supplier_id) ?? '—'}` : 'supplier not set'}</span>
-            <span className="small">{countName.get(x.count_id ?? '') ?? ''}</span>
-            <span className="kcard-foot mono small">
-              <span>{inr(x.quantity)} {uomLabel(x.uom)}</span>
-              <span>{inr(x.quantity)} {uomLabel(x.uom)}</span>
-            </span>
-          </>
-        )}
+      <BoardTabs
+        variant="sub"
+        label="Deal stages"
+        tabs={groups.map((g) => ({ key: g.value, label: g.label, count: groupCount.get(g.value) ?? 0 }))}
+        active={group}
+        onChange={(k) => { setGroup(k); selection.clear(); setConfirmDelete(false) }}
       />
+
+      <section className="card grid-card" aria-label={activeGroup.label}>
+        <GridToolbar
+          title={activeGroup.label}
+          total={shown.length}
+          singular="deal"
+          plural="deals"
+          query={search}
+          onQuery={setSearch}
+          searchPlaceholder="Search deal, buyer, supplier, count"
+          filters={ownerFilters}
+          values={{ owner: ownerFilter }}
+          onFilter={(_name, value) => setOwnerFilter(value)}
+          onClear={() => setOwnerFilter('')}
+        >
+          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
+            <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : `${shown.length} shown`}
+          </button>
+          {canCreate && chosen > 0 && (
+            <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
+          )}
+        </GridToolbar>
+
+        <Board
+          key={group}
+          flat
+          maxRows={5}
+          rows={paging.visible}
+          groups={groups}
+          groupOf={(x) => x.status}
+          columns={columns}
+          rowKey={(x) => x.id}
+          onOpen={(x) => setDetails(x)}
+          rowOpens={false}
+          view="table"
+          selection={canCreate ? selection : undefined}
+          emptyText={deals.length === 0 ? 'No deals yet. Start one with “+ New deal”.' : `No ${activeGroup.label.toLowerCase()} deals match that search or filter.`}
+        />
+
+        <GridPager {...paging.pager} singular="deal" plural="deals" />
+      </section>
       </>)}
 
       {formFor && (
@@ -415,15 +430,23 @@ export default function Deals() {
       )}
 
       {deleting && (
-        <ConfirmDialog title={`Delete ${deleting.deal_no}?`} busy={deleteBusy} error={deleteError} onConfirm={() => void deleteDeal()} onClose={() => setDeleting(null)}>
-          This cannot be undone.{deleting.lead_id ? ' Its lead becomes editable again.' : ''}
-        </ConfirmDialog>
+        <DeleteConfirmDialog
+          note={<>Deal: <strong>{deleting.deal_no}</strong>. This can’t be undone.{deleting.lead_id ? ' Its lead becomes editable again.' : ''}</>}
+          busy={deleteBusy}
+          error={deleteError}
+          onConfirm={() => void deleteDeal()}
+          onClose={() => setDeleting(null)}
+        />
       )}
 
       {confirmDelete && (
-        <ConfirmDialog title={`Delete ${chosen} selected deal${chosen === 1 ? '' : 's'}?`} busy={busy} onConfirm={() => void deleteSelected()} onClose={() => setConfirmDelete(false)}>
-          Only New Deals without a Sales Confirmation can be deleted; the others are skipped and reported.
-        </ConfirmDialog>
+        <DeleteConfirmDialog
+          count={chosen}
+          note={<>{chosen} deal{chosen === 1 ? '' : 's'} selected. Only New Deals without a Sales Confirmation can be deleted; the others are skipped and reported.</>}
+          busy={busy}
+          onConfirm={() => void deleteSelected()}
+          onClose={() => setConfirmDelete(false)}
+        />
       )}
     </>
   )
