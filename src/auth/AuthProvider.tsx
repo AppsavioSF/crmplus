@@ -39,12 +39,11 @@ async function loadOrg(): Promise<PublicConfig['org']> {
   // Branding comes from whichever row in `companies` is flagged is_home --
   // the multi-record Companies object replaced the old org_settings
   // singleton, but exactly one company can still stand in for "us".
-  const { data } = await supabase
-    .from('companies')
-    .select('name, short_name, currency')
-    .eq('is_home', true)
-    .maybeSingle()
-  return data ?? { name: 'Commission Desk', short_name: 'CD', currency: 'USD' }
+  // Read through public_org(): it works before sign-in (the companies table itself is for signed-in users only) and
+  // returns just the name, short name and currency.
+  const { data } = await supabase.rpc('public_org')
+  const row = (Array.isArray(data) ? data[0] : data) as PublicConfig['org'] | null | undefined
+  return row ?? { name: 'Commission Desk', short_name: 'CD', currency: 'USD' }
 }
 
 async function loadMe(userId: string, email: string): Promise<Me | null> {
