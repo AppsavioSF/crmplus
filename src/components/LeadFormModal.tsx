@@ -30,7 +30,6 @@ import { ComboInput } from './ComboInput'
 import { StationPicker } from './StationPicker'
 import { LeadDocuments } from './LeadDocuments'
 import { DiscussionPanel } from './LeadDiscussion'
-import { ActivityPanel } from './PartyExtras'
 import { StatusPill } from './board/Board'
 import { LEAD_STATUSES } from '../api/types'
 
@@ -110,7 +109,6 @@ export function LeadFormModal({
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [historyKey, setHistoryKey] = useState(0)
   const [dealNo, setDealNo] = useState<string | null>(null)
   const [masters, setMasters] = useState<{ buyers: MasterParty[]; suppliers: MasterParty[] }>({ buyers: [], suppliers: [] })
 
@@ -400,11 +398,10 @@ export function LeadFormModal({
             {canWrite && (
               <FormSection title="Log a discussion" collapsible columns={3}>
                 <FullWidth>
-                  <DiscussionPanel lead={initialLead} onLogged={async () => { setHistoryKey((k) => k + 1); await onRefresh?.() }} />
+                  <DiscussionPanel lead={initialLead} onLogged={async () => { await onRefresh?.() }} />
                 </FullWidth>
               </FormSection>
             )}
-            <ActivityPanel entityType="lead" entityId={initialLead.id} canWrite={canWrite} showEntryForm={false} title="Discussion history and follow-ups" refreshKey={historyKey} />
           </>
         )}
       </FieldErrorsProvider>
