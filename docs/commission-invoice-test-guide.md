@@ -92,7 +92,7 @@ Expect `121 passed, 0 failed`. Also `cd C:\crmplus\crmplus; npx tsc -b; npm run 
 
 ## D. Test on production (after you apply the migration)
 1. Back up the database.
-2. Run `supabase/migrations/20261125170000_commission_invoice_register.sql` and then `supabase/migrations/20261201160000_commission_invoice_line_entry_no.sql` in the Supabase SQL editor (both re-runnable). Check: `select to_regclass('public.commission_invoice_lines'), to_regclass('public.commission_invoice_payments');` both not null.
+2. Run `supabase/migrations/20261125170000_commission_invoice_register.sql` and then `supabase/migrations/20261201190000_commission_invoice_line_entry_no.sql` in the Supabase SQL editor (both re-runnable). Check: `select to_regclass('public.commission_invoice_lines'), to_regclass('public.commission_invoice_payments');` both not null.
 3. Optional, to continue monday's numbering: `update public.commission_invoice_counter set last_no = <last monday number> where id = 1;`
 4. Deploy the app, open Commission Invoices: the 3 old per-order invoices show as "Old, per order".
 5. Production dispatch lines have no commission terms yet, so the create form may show nothing to bill. Open an order, give it commission terms, add a dispatch entry, then repeat steps 2 to 12 above with that order's Business Unit and party.

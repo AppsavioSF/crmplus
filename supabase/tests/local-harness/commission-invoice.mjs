@@ -5,7 +5,7 @@ import fs from 'node:fs'
 
 const db = new PGlite()
 const mig = fs.readFileSync(new URL('../../migrations/20261125170000_commission_invoice_register.sql', import.meta.url), 'utf8')
-const mig2 = fs.readFileSync(new URL('../../migrations/20261201160000_commission_invoice_line_entry_no.sql', import.meta.url), 'utf8')
+const mig2 = fs.readFileSync(new URL('../../migrations/20261201190000_commission_invoice_line_entry_no.sql', import.meta.url), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, cond, extra = '') => { if (cond) { pass++; console.log('PASS', name) } else { fail++; console.log('FAIL', name, extra) } }
 const q = async (sql) => (await db.query(sql)).rows

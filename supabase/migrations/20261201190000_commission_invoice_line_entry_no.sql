@@ -1,4 +1,4 @@
--- Commission Invoices: each line carries its dispatch entry number (DSP-2026-0010), follows 20261125170000.
+-- Commission Invoices: each line carries its dispatch entry number (DSP-2026-0010), follows 20261125170000 (and the other 20261201 migrations).
 --
 -- A line is one dispatch entry (a Partially Dispatch sub-item, or an item sent whole as Fully Dispatch). Entries that have
 -- no mill invoice number looked alike in the list and on the bill, so the line now keeps the entry's own number:

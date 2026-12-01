@@ -55,7 +55,7 @@ Differences:
   - From the register or the invoice view it shows the stored PDF, or draws it again when there is none. A cancelled invoice is drawn again with a faint CANCELLED mark.
   - From the create form it draws a **DRAFT** (invoice no. "DRAFT", faint DRAFT mark) from the form as it stands. The amounts are worked out in the browser; the database works them out again on Generate, so the draft is a close look, not the final copy.
   - Esc closes only the preview, not the form underneath. On phones, where a browser may not show a PDF in a page, use Open in new tab.
-- **Entry No.** (DSP-2026-0010): every line keeps the number of the dispatch entry it bills (`commission_invoice_lines.entry_no`, a snapshot that stays if the entry is removed after a cancel). It is a column in the create form and in the invoice view, and the PDF prints it under the invoice number. It tells apart entries that have no mill invoice number. Lines are numbered by date, order, then entry number. Whole-item Fully Dispatch entries and every Partially Dispatch sub-item are each one line; Cancel and Return entries are never billed (as on monday). Needs `supabase/migrations/20261201160000_commission_invoice_line_entry_no.sql`.
+- **Entry No.** (DSP-2026-0010): every line keeps the number of the dispatch entry it bills (`commission_invoice_lines.entry_no`, a snapshot that stays if the entry is removed after a cancel). It is a column in the create form and in the invoice view, and the PDF prints it under the invoice number. It tells apart entries that have no mill invoice number. Lines are numbered by date, order, then entry number. Whole-item Fully Dispatch entries and every Partially Dispatch sub-item are each one line; Cancel and Return entries are never billed (as on monday). Needs `supabase/migrations/20261201190000_commission_invoice_line_entry_no.sql`.
 
 ## Rules
 - Commission per line: Percentage = line value x rate / 100; BAG = rate x quantity; KG = rate x total weight (database function `trade_commission`). The line's own commission is used unless a manual type and value are given. Each line is rounded to 2 decimals.
@@ -85,7 +85,7 @@ Differences:
 
 ## Apply
 0. Run the Dispatch and Billing migrations first (they are older in the folder, so the normal order does it): `20261125100000` and `20261125110000`. The commission script comes after them on purpose: those two redefine `order_close_status` and `billing_dispatch_dashboard`, and the commission script puts its invoice rules back into them.
-1. Back up, then run `supabase/migrations/20261125170000_commission_invoice_register.sql` and then `supabase/migrations/20261201160000_commission_invoice_line_entry_no.sql` in the SQL editor (both re-runnable, delete nothing).
+1. Back up, then run `supabase/migrations/20261125170000_commission_invoice_register.sql` and then `supabase/migrations/20261201190000_commission_invoice_line_entry_no.sql` in the SQL editor (both re-runnable, delete nothing).
 2. Deploy the app.
 3. Optional: set the starting number (above).
 
