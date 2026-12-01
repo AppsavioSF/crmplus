@@ -27,6 +27,10 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Callers pass a new onClose on every render (an inline arrow). Keeping it in a ref lets the effect below run once, when the
+  // dialog opens: re-running it on each render moved focus to the Close button after every key typed into a field.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
@@ -35,7 +39,7 @@ export function Modal({
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (e.key !== 'Tab' || !panelRef.current) return
@@ -58,7 +62,7 @@ export function Modal({
       document.removeEventListener('keydown', onKey)
       opener?.focus?.()
     }
-  }, [onClose])
+  }, [])
 
   const dialog = (
     <div className="modal-root">
