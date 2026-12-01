@@ -69,7 +69,7 @@ export default function DispatchAndBilling() {
   const [cancelling, setCancelling] = useState<Order | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'table' | 'duplicates'>('table')
+  const [tab, setTab] = useState<'table'>('table')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   /** items that have a sub-item of this status (Partially Dispatch, Cancel, Return); only those sub-items are listed */
@@ -311,18 +311,12 @@ export default function DispatchAndBilling() {
         </div>
       </header>
 
-      <BoardTabs
-        tabs={[
-          { key: 'table', label: 'Main table' },
-          { key: 'duplicates', label: `Duplicate Checks${rows.some((x) => x.is_duplicate) ? ` (${rows.filter((x) => x.is_duplicate).length})` : ''}` },
-        ]}
-        active={tab}
-        onChange={(k) => setTab(k as 'table' | 'duplicates')}
-      />
+      {/* no Duplicate Checks group: a duplicate Invoice No. cannot be saved any more */}
+      <BoardTabs tabs={[{ key: 'table', label: 'Main table' }]} active={tab} onChange={() => setTab('table')} />
 
       <BannerToast banner={banner} onShown={() => setBanner(null)} />
 
-      {(tab === 'table' || tab === 'duplicates') && (<>
+      {tab === 'table' && (<>
       <div className="board-toolbar">
         <ViewSwitch view={view} onChange={setView} />
         <input className="toolbar-search" aria-label="Search items" placeholder="Search item, invoice, SC, buyer, supplier, vehicle" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -353,7 +347,7 @@ export default function DispatchAndBilling() {
       </div>
 
       <Board
-        rows={tab === 'duplicates' ? shown.filter((x) => x.is_duplicate) : shown}
+        rows={shown}
         groups={DNB_GROUPS}
         groupOf={dnbGroup}
         columns={columns}
@@ -366,7 +360,7 @@ export default function DispatchAndBilling() {
           subRows: (x) => subsShown(x.id).map((e) => ({ key: e.id, cell: (col) => subCell(x, e, col.key, { buyer: buyerName.get(x.buyer_id) ?? '—', supplier: supplierName.get(x.supplier_id) ?? '—', count: countName.get(x.count_id) ?? '—', transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '—' : '—', people: personName }) })),
         }}
         view={view}
-        emptyText={tab === 'duplicates' ? 'No duplicate invoice numbers.' : rows.length === 0 ? 'Nothing yet. An item is made when a Sales Confirmation moves to Send with Delivery Info.' : 'No item matches.'}
+        emptyText={rows.length === 0 ? 'Nothing yet. An item is made when a Sales Confirmation moves to Send with Delivery Info.' : 'No item matches.'}
         card={(x) => (
           <>
             <span className="kcard-top">

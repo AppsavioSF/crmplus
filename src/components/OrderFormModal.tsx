@@ -78,7 +78,7 @@ function toForm(o: Order | null): Form {
 }
 
 /** Errors that are worth showing while the person types. */
-const LIVE = new Set(['o-cgst', 'o-ins', 'o-add', 'o-ded', 'o-round', 'o-drv'])
+const LIVE = new Set(['o-cgst', 'o-ins', 'o-add', 'o-ded', 'o-round', 'o-drv', 'o-inv'])
 
 function errorsOf(f: Form): Record<string, string> {
   const e: Record<string, string> = {}
@@ -173,12 +173,16 @@ export function OrderFormModal({
     setF((p) => ({ ...p, job_process_id: id, alt_delivery_address: j ? j.delivery_address || j.office_address || '' : '' }))
   }
 
+  // an Invoice No. already on another live item cannot be used again (the database refuses it too)
+  const invKey = f.invoice_no.trim().toLowerCase()
+  const invTakenBy = invKey ? orders.find((o) => o.id !== recordId && o.status !== 'cancelled' && (o.invoice_no ?? '').trim().toLowerCase() === invKey) : undefined
   const errors = useMemo(() => ({
     ...errorsOf(f),
+    ...(invTakenBy ? { 'o-inv': `Invoice No. ${f.invoice_no.trim()} is already on ${invTakenBy.order_no}.` } : {}),
     ...(updating && !recordId ? { 'o-record': 'Choose the item to update.' } : {}),
     ...(!updating && !pick ? { 'o-sc': 'Choose the Sales Confirmation the item is made from.' } : {}),
     ...(!updating && pick && missingRate ? { 'o-sc': 'Every count needs a rate on the Sales Confirmation before its item can be created.' } : {}),
-  }), [f, updating, recordId, pick, missingRate])
+  }), [f, updating, recordId, pick, missingRate, invTakenBy])
   const visible = useMemo(() => Object.fromEntries(Object.entries(errors).filter(([id]) => submitted || LIVE.has(id))), [errors, submitted])
 
   const cgst = numOrNull(f.cgst_pct)
