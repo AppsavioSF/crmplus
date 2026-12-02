@@ -90,6 +90,7 @@ const NAV: NavSection[] = [
     heading: 'CRM',
     items: [
       { to: '/leads', label: 'Leads', icon: I.leads, anyOf: ['lead.manage', 'lead.qualify'] },
+      { to: '/pipeline', label: 'Pipeline', icon: I.deals, permission: 'deal.read' },
       { to: '/deals', label: 'Deals', icon: I.deals, permission: 'deal.read' },
       { to: '/sales-confirmations', label: 'Sales Confirmation', icon: I.sc, anyOf: ['sc.read', 'sc.manage'] },
       { to: '/orders', label: 'Dispatch and Billing', icon: I.dispatch, anyOf: ORDER },
@@ -114,7 +115,7 @@ const NAV: NavSection[] = [
     id: 'dash',
     heading: 'Dashboards',
     items: [
-      { to: '/', label: 'Overview', icon: I.chart, permission: 'deal.read' },
+      { to: '/', label: 'Overview', icon: I.chart },
       { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, anyOf: ['lead.manage', 'lead.qualify', 'deal.read', ...ORDER] },
       { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, anyOf: ORDER },
       { to: '/collection-dashboard', label: 'Collection', icon: I.cash, anyOf: ORDER },
