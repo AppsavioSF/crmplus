@@ -88,7 +88,7 @@ Time needed: about 60 minutes for all seven boards. Test on the **Testing** site
 
 | # | Do | See | OK |
 |---|---|---|---|
-| 5.1 | **New cheque**: Buyer A, Cheque Number `TEST-CHQ-1`, Bank, Cheque Date, Amount `2500`, Accounts. | Row in group **To Collect** (status Pending). **Known difference from monday:** Person is the collector (the person signed in), not Buyer A's Messenger (see test results F1). | |
+| 5.1 | **New cheque**: Buyer A, Cheque Number `TEST-CHQ-1`, Bank, Cheque Date, Amount `2500`, Accounts. | Row in group **To Collect** (status Pending). Person = Buyer A's **Messenger** (A-27). With a buyer that has no Messenger, or no buyer, Person is the collector. | |
 | 5.2 | Try a collection date in the future. | Refused. | |
 | 5.3 | **A-17.** Upload the cheque **photo** (Proof & GPS). | Status **Collected**; the row moves from **To Collect** to **In Progress** (collected, deposited and bounced cheques are In Progress); Accounts get the bell *"Your Check for <name> is Collected"*. | |
 | 5.4 | Actions > **Mark deposited** and press the button with the bank, slip number and date empty. | Not accepted: the three fields are required (the database also refuses: *"Enter the bank and the slip number for a deposited cheque."*). CRM+ is stricter than monday here. | |
@@ -107,7 +107,7 @@ Time needed: about 60 minutes for all seven boards. Test on the **Testing** site
 | 6.5 | Fill **Transport Bill No.**, **Transport Amount**, **Load Reference**, upload **Delivery Proof**, set **Status** Yes/No. | Saved on the board. | |
 | 6.6 | **A-18.** On a task that has a Person and Accounts, set **Check = Cleared**, then back to **Outstanding**. | When it changes to Outstanding, bell for Person and Accounts: *"Hey <name>, The payment for <task> is Outstanding"*, once. | |
 | 6.7 | Actions > **Mark cleared**. | Check = Cleared. | |
-| 6.8 | Dispatch and Billing: add a dispatch entry whose **transporter invoice no.** equals the task's **Transport Bill No.** (case and spaces ignored). | No second freight task; the existing task now also links the dispatch and order. A different bill number makes its own task. **Known limitation:** if someone changed the task's Transport Bill No., a dispatch with the invoice name makes a new task (test results F2). | |
+| 6.8 | Dispatch and Billing: add a dispatch entry whose **transporter invoice no.** equals the task's **Transport Bill No.** (case and spaces ignored). | No second freight task; the existing task now also links the dispatch and order. A different bill number makes its own task. The dispatch also matches the task's Transport Invoice name, so it still finds the task after the Transport Bill No. was edited. | |
 
 ## 7. Sample Delivery (monday: samples from mills, feedback after 7 days)
 

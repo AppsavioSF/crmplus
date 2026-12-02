@@ -5,6 +5,7 @@ import fs from 'node:fs'
 
 const db = new PGlite()
 const mig = fs.readFileSync(new URL('../../migrations/20261202100000_freight_task_from_transport_invoice.sql', import.meta.url), 'utf8')
+const mig2 = fs.readFileSync(new URL('../../migrations/20261202110000_freight_dispatch_match_invoice_name.sql', import.meta.url), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, cond, extra = '') => { if (cond) { pass++; console.log('PASS', name) } else { fail++; console.log('FAIL', name, extra) } }
 const q = async (sql) => (await db.query(sql)).rows
@@ -123,6 +124,8 @@ let err = await fails(mig); ok('migration runs', err === null, err)
 const report = await q(`select kind, ref, detail from _freight_report order by kind, ref`)
 const rk = (k) => report.filter((r) => r.kind === k)
 err = await fails(mig); ok('migration runs a second time', err === null, err)
+err = await fails(mig2); ok('dispatch-match migration runs', err === null, err)
+err = await fails(mig2); ok('dispatch-match migration runs a second time', err === null, err)
 ok('the guard now has the system switch', (await q(`select position('app.system_task' in pg_get_functiondef('public.task_guard()'::regprocedure)) > 0 as p`))[0].p)
 
 // ---- backfill
@@ -145,6 +148,7 @@ ok('report: flagged tasks are listed for manual assignment', rk('needs_assignmen
 ok('the old freight rows are untouched (archive)', (await q(`select count(*)::int n from board_items where board_id='5027269319'`))[0].n === 5)
 const before = (await q(`select count(*)::int n from tasks`))[0].n
 await db.exec(mig)
+await db.exec(mig2)   // migrations are applied in order: 20261202100000 then 20261202110000
 ok('running the backfill again creates nothing', (await q(`select count(*)::int n from tasks`))[0].n === before)
 
 // ---- the function, as the people who raise invoices
@@ -178,6 +182,14 @@ ok('a dispatch with a new bill no. still raises its own freight task', !!dtask &
 const r4 = (await q(`select public.freight_task_for_invoice('app-21', 'KT-77', 700, 'Beta Mills') as r`))[0].r
 ok('the invoice with that bill no. later takes over the dispatch\'s task instead of making another', r4.how === 'dispatch_task' && r4.task_id === dtask.id, JSON.stringify(r4))
 ok('and still only one task for KT-77', (await q(`select count(*)::int n from tasks where public.freight_norm(details->>'bill_no') = 'kt77'`))[0].n === 1)
+// the bill no. of an invoice's task was edited by hand: a dispatch carrying the invoice's name still finds the task
+await as(admin)
+await db.exec(`update tasks set details = details || '{"bill_no":"BILL-032"}' where transport_invoice_item_id = 'app-22'`)
+await as(clerk)
+const before3 = (await q(`select count(*)::int n from tasks where task_type = 'freight_bill_check'`))[0].n
+const D3 = await id(`insert into order_dispatches(order_id, transporter_invoice_no, transporter_invoice_amount) values ('${O1}', 'ti 032', 900) returning id`)
+ok('after the bill no. was edited, a dispatch with the invoice name raises no second freight task', (await q(`select count(*)::int n from tasks where task_type = 'freight_bill_check'`))[0].n === before3)
+ok('and the task gets the dispatch linked', (await q(`select dispatch_id from tasks where transport_invoice_item_id = 'app-22'`))[0].dispatch_id === D3)
 const O2 = await id(`insert into orders(order_no, buyer_id) values ('ORD-10', '${BA}') returning id`)
 await as(admin)
 await db.exec(`insert into order_dispatches(order_id, mill_invoice_no) values ('${O2}', 'MILL-1')`)

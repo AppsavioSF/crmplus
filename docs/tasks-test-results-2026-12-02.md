@@ -19,7 +19,7 @@ The steps of `tasks-test-workflow.md`, run by Claude on a **local copy** of the 
 | 8 End-to-end | 4 flows | mill invoice, commission to cash and freight pass; visit to cash passes up to the payment tasks (see note) |
 | 9 Permissions | 9.1 to 9.3 and 2.7 | all pass |
 
-## Findings
+## Findings (both fixed on 2 Dec, see the end of this file)
 **F1. A cheque made in the form gets Person = the collector, not the buyer's Messenger.** `ChequeForm.tsx` sets `assigned_to` to the collector (the person signed in, or "Collected by"), so the database rule that fills Person from the buyer's Messenger never applies. monday (A-27/A-28) fills Person from the Messenger. Seen: TEST-CHQ-1 for TEST Buyer A got Person = Local Admin. Impact: the Messenger is not told about the cheque. Suggested fix: in `ChequeForm.tsx` leave `assigned_to` empty when a buyer is chosen (or use the buyer's Messenger first).
 
 **F2. The dispatch duplicate guard misses a freight task whose Transport Bill No. was edited.** The guard compares a dispatch's transporter invoice no. with the task's `bill_no`. The task made from Transport Invoice `TEST TI - 901` starts with bill no. = the invoice name; after someone edits the bill no. (step 6.5, `BILL-901`), a dispatch with `test ti-901` made a **new** task. A dispatch with `bill-901` matched and linked correctly. Suggested fix (new migration): also match the task's `transport_invoice` name in `dispatch_tasks()`, as the invoice function already does.
@@ -43,3 +43,7 @@ The steps of `tasks-test-workflow.md`, run by Claude on a **local copy** of the 
 
 ## Environment
 Docker local Supabase `crm-local` (ports 45321/45322), `vite` on 5199 with the local keys. Test data uses the prefix TEST and is only in the local copy.
+
+## Fixes after the run
+- **F1 fixed** in `src/pages/tasks/ChequeForm.tsx`: someone who manages tasks and picks a buyer leaves Person empty, so the database fills in the buyer's Messenger; the collector is the fallback (no buyer, or a buyer without an active Messenger). A field user still creates the task for themselves (the database only allows that). Checked in the browser on the local copy: TEST-CHQ-2 (TEST Buyer A) got Person = Messenger One; TEST-CHQ-3 (TEST Buyer C, no Messenger) got the collector.
+- **F2 fixed** by migration `20261202110000_freight_dispatch_match_invoice_name.sql` (run it after `20261202100000`): `dispatch_tasks()` also compares a dispatch's transporter invoice no. with the task's Transport Invoice name. Checked on the local copy: a dispatch with `test  TI-901` raised no new task (4 stayed 4); a new bill no. still raised its own. The freight harness has 2 new checks (40 pass).
