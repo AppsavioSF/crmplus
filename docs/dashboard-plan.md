@@ -77,7 +77,7 @@ A small in-house SVG chart kit (no library): `Sparkline`, `AreaChart` / `LineCha
 
 ## 6. Routing and menu
 - `/` becomes the Dashboard for every signed-in user (menu entry "Overview", no `deal.read` needed; blocks gate themselves).
-- The existing Pipeline placeholder moves to `/pipeline` (CRM menu) until the deals board is built.
+- The old Pipeline placeholder was moved to `/pipeline` first and then removed altogether (2 Dec 2026): the Deals board covers the deal stages.
 - The four older dashboards stay as drill-downs ("See details"); post-login redirect goes to `/`.
 
 ## 7. Phases (about 10-12 working days; a first useful version in 5-6)

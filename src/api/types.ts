@@ -775,19 +775,6 @@ export interface DealChange {
   changed_at: string
 }
 
-export interface PipelineStage {
-  id: string
-  name: string
-  phase: string
-  owner: string
-  permission: string
-}
-
-export interface Pipeline {
-  phases: { id: string; name: string }[]
-  stages: PipelineStage[]
-}
-
 /** Starting points offered when creating a user -- there is no server-side
  *  PROFILE_TEMPLATES constant anymore, so this is kept in the frontend. The
  *  keys match profiles.profile_template and permission_catalogue.key. */

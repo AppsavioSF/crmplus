@@ -3,7 +3,7 @@
 Built from `docs/dashboard-plan.md` (accepted 2 Dec 2026): custom 3D-style SVG icons, an in-house SVG chart kit, count-up and draw-in animation, one permission-aware database function.
 
 ## What the user sees
-`/` is now the dashboard for every signed-in user (menu: Dashboards > Overview). The old Pipeline board moved to `/pipeline` (CRM > Pipeline).
+`/` is now the dashboard for every signed-in user (menu: Dashboards > Overview). The old Pipeline placeholder board (`Home.tsx`) was removed on 2 Dec 2026.
 
 - **Header:** greeting by India-time hour, the dates covered, "updated hh:mm", a period switch (7 days, 30 days, 90 days, This month), Refresh, and an **Animations** on/off tick (remembered in the browser; also off when the system asks for reduced motion).
 - **Needs your attention:** overdue tasks, cheques to deposit, collection overdue, commission bills to raise, dispatches past their date, deals waiting over 7 days for a confirmation, lead follow-ups overdue. Each opens the list behind it; "All clear" when none.
@@ -22,7 +22,7 @@ Built from `docs/dashboard-plan.md` (accepted 2 Dec 2026): custom 3D-style SVG i
 | `src/components/dash/charts.tsx` | Sparkline, AreaChart, BarChart, StackedBars, HBars, Donut, Funnel (text alternative and keyboard tooltips on each) |
 | `src/components/dash/hooks.ts` | animation toggle, in-view detection, count-up |
 | `src/lib/dash.ts`, `src/lib/dashFallback.ts` | types, ₹ formats (lakh / crore), period maths, and the fallback |
-| `src/App.tsx`, `src/components/AppShell.tsx` | `/` and `/pipeline` routes; menu entries |
+| `src/App.tsx`, `src/components/AppShell.tsx` | `/` route and the Overview menu entry (the Pipeline route, menu entry, page and its two types are gone) |
 | `supabase/tests/local-harness/home-dashboard.mjs` | 38 checks |
 
 ## Before the migration is run
