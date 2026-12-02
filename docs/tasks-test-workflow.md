@@ -56,7 +56,7 @@ Time needed: about 60 minutes for all seven boards. Test on the **Testing** site
 | 2.1 | Dispatch and Billing: open the TEST item, **Partially Dispatch** with an **Invoice No.** (`TEST-MI-1`) and date. | A **Mill Invoice Delivery** task `Deliver mill invoice TEST-MI-1 (ORD-...)` appears. Invoice Number/Date are filled (read-only), Person = Buyer A's Messenger (A-23). | |
 | 2.2 | Edit the dispatch entry and save without changing the invoice number. | No second task. | |
 | 2.3 | Mill board > **New task** (manual): Name `TEST mill 1`, Buyer A, Accounts, Invoice Amount `5000`, Delivery Mode **Hand**. | Saved. Status shows monday's words: **Working on it / Stuck / Done**. | |
-| 2.4 | **Block** the task from Actions, then **Unblock**. | Status shows **Stuck**, then **Working on it** again. | |
+| 2.4 | In the task window press **Mark stuck**, then **Back to working on it** (in the row Actions menu: **Block**, then **Unblock**). | Status shows **Stuck**, then **Working on it** again. | |
 | 2.5 | **A-10 proof.** Open `TEST mill 1` > Proof & GPS > **Upload file** (any image or PDF). | **Invoice Status** becomes **Delivered**. The Accounts person gets the bell *"Hey <name>, Mill Invoice is delivered"*. **Status stays Working on it** (as on monday). | |
 | 2.6 | On another new Mill task use Actions > **Mark delivered**. | Invoice Status = Delivered without a file. | |
 | 2.7 | As a **field user**, try **Complete** on a Mill task with no proof. | Refused: *"Upload the proof before completing this task."* (CRM+ is stricter than monday.) | |
@@ -70,7 +70,7 @@ Time needed: about 60 minutes for all seven boards. Test on the **Testing** site
 | 3.2 | Cancel that commission invoice (Actions > Cancel invoice, reason). | Its delivery task is **Cancelled**. | |
 | 3.3 | On a live delivery task set **Acknowledgement Received = Yes** and upload a photo. | Saved; the task is marked delivered/Done by the photo (CRM+ extra rule). | |
 | 3.4 | **A-11.** On a delivery task tick **Pending Payment Status**, backdate Created Date 0 days and run Appendix A at 18:35. | Bell *"Payment is pending for this record."* (Person + Accounts) and a **Payment Collection** task `Commission Invoice - <task title>` linked to it. | |
-| 3.5 | On the commission invoice, **Record payment** for part of the amount. | The payment shows on the invoice; if a follow-up Payment Collection task exists it receives the amount as "Already collected on commission invoice ...". | |
+| 3.5 | On the commission invoice, **Record payment** for part of the amount. | The payment shows on the invoice. If the follow-up Payment Collection task exists, the same amount appears on it (note "Recorded on commission invoice N"). Paying the rest on the follow-up task completes it and the invoice shows Payment Pending 0. (If the follow-up is made after the payment, the amount arrives as "Already collected on commission invoice N".) | |
 
 ## 4. Payment Collection (monday: money to collect, ageing, notify on collection)
 
@@ -88,12 +88,12 @@ Time needed: about 60 minutes for all seven boards. Test on the **Testing** site
 
 | # | Do | See | OK |
 |---|---|---|---|
-| 5.1 | **New cheque**: Buyer A, Cheque Number `TEST-CHQ-1`, Bank, Cheque Date, Amount `2500`, Accounts. | Row in group **To Collect**. Person = Buyer A's Messenger. | |
+| 5.1 | **New cheque**: Buyer A, Cheque Number `TEST-CHQ-1`, Bank, Cheque Date, Amount `2500`, Accounts. | Row in group **To Collect** (status Pending). **Known difference from monday:** Person is the collector (the person signed in), not Buyer A's Messenger (see test results F1). | |
 | 5.2 | Try a collection date in the future. | Refused. | |
-| 5.3 | **A-17.** Upload the cheque **photo** (Proof & GPS). | Status **Collected**; the row moves to group **Collected**; Accounts get the bell *"Your Check for <name> is Collected"*. | |
-| 5.4 | Actions > **Deposit** without a bank or slip number. | Refused: *"Enter the bank and the slip number for a deposited cheque."* (CRM+ is stricter than monday.) | |
+| 5.3 | **A-17.** Upload the cheque **photo** (Proof & GPS). | Status **Collected**; the row moves from **To Collect** to **In Progress** (collected, deposited and bounced cheques are In Progress); Accounts get the bell *"Your Check for <name> is Collected"*. | |
+| 5.4 | Actions > **Mark deposited** and press the button with the bank, slip number and date empty. | Not accepted: the three fields are required (the database also refuses: *"Enter the bank and the slip number for a deposited cheque."*). CRM+ is stricter than monday here. | |
 | 5.5 | Deposit with bank + slip number. | Status **Deposited**. | |
-| 5.6 | Actions > **Mark cleared**. | Status **Cleared**, cleared date set. | |
+| 5.6 | Actions > **Mark cleared**. | Status **Cleared**, cleared date set; the row moves to group **Collected**. | |
 | 5.7 | Add a subitem to a cheque. | Works. | |
 
 ## 6. Transport Freight Invoice (monday: check each transporter bill)
@@ -107,7 +107,7 @@ Time needed: about 60 minutes for all seven boards. Test on the **Testing** site
 | 6.5 | Fill **Transport Bill No.**, **Transport Amount**, **Load Reference**, upload **Delivery Proof**, set **Status** Yes/No. | Saved on the board. | |
 | 6.6 | **A-18.** On a task that has a Person and Accounts, set **Check = Cleared**, then back to **Outstanding**. | When it changes to Outstanding, bell for Person and Accounts: *"Hey <name>, The payment for <task> is Outstanding"*, once. | |
 | 6.7 | Actions > **Mark cleared**. | Check = Cleared. | |
-| 6.8 | Dispatch and Billing: add a dispatch entry whose **transporter invoice no.** equals an invoice that already has a task. | No second freight task; the existing task now also links the dispatch. A different bill number makes its own task. | |
+| 6.8 | Dispatch and Billing: add a dispatch entry whose **transporter invoice no.** equals the task's **Transport Bill No.** (case and spaces ignored). | No second freight task; the existing task now also links the dispatch and order. A different bill number makes its own task. **Known limitation:** if someone changed the task's Transport Bill No., a dispatch with the invoice name makes a new task (test results F2). | |
 
 ## 7. Sample Delivery (monday: samples from mills, feedback after 7 days)
 
