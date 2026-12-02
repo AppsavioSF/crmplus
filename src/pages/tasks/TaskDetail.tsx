@@ -370,7 +370,7 @@ export function TaskDetail({
       case 'invoice_amount': return money(t.amount)
       case 'delivery_mode': return word('delivery_mode')
       case 'invoice_status': return word('delivery_status')
-      case 'dispatch_link': return t.dispatch_id ? 'Linked' : '—'
+      case 'dispatch_link': return typeof d.transport_invoice === 'string' && d.transport_invoice ? d.transport_invoice : t.dispatch_id ? 'Linked' : '—'
       case 'commission_link': return t.commission_invoice_id ? 'Linked' : '—'
       case 'acknowledgement': return word('acknowledgement')
       case 'transport_bill_no': return str('bill_no')

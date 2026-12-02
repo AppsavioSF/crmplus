@@ -196,13 +196,16 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
     setError(null)
     try {
       const { id } = await createItem(BOARD_IDS.transport_invoice, name, cv, data as Loaded)
-      // monday's automation: the invoice's "Kaarthika Transport Freight Invoice" task
+      // monday's automation: the invoice's Transport Freight Invoice task, now a real task in Tasks
       setBusy('Submitting…')
       let note = ''
       try {
-        note = (await createInvoiceTask(id, name)) ? ' Kaarthika Transport Freight Invoice task created.' : ''
-      } catch {
-        note = ' The Kaarthika Transport Freight Invoice task could not be created.'
+        // the buyer is matched by name from the trip's buyer (or the invoice's own Buyer/to); the amount is the worked-out Total Amount
+        const tripBuyerTitle = trip ? Object.keys(trip.values).find((t) => ['buyer', 'buyerto', 'buyername', 'buyers'].includes(norm(t))) : undefined
+        const buyerName = tripBuyerTitle ? trip?.values[tripBuyerTitle]?.text : undefined
+        note = (await createInvoiceTask(id, name, { amount: totalAmount, buyerName })).note
+      } catch (e) {
+        note = ` The freight task could not be created (${e instanceof Error ? e.message : 'unknown error'}).`
       }
       onSaved(name, note)
     } catch (e) {

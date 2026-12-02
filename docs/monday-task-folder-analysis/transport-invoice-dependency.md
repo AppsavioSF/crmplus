@@ -18,5 +18,8 @@ Transport Invoice (board 5027015093, 20 rows): Name, Person, Date, Business Unit
 ## Not defined (so not invented)
 Freight validation rules (what "Check = Outstanding" requires), behaviour when a Transport Invoice is missing, and how invoice details synchronise are **not specified anywhere** in monday (the freight board's only rule is the Outstanding notification) or in the master plan.
 
+## Update 2026-12-02: built
+The Transport Invoice screen now exists (a monday-shaped copy in `board_items`) and its freight task is a real `tasks` row linked by `tasks.transport_invoice_item_id`; see `docs/freight-task-from-transport-invoice.md` (migration `20261202100000_freight_task_from_transport_invoice.sql`). The older text below is the 19 Nov decision.
+
 ## Decision
 **Deferred.** The current dispatch-based creation keeps working. When the Transport Invoice register is built (master plan group D), add `tasks.transport_invoice_id` (FK), move the creation trigger to that table, keep the dispatch trigger as fallback until then, and derive the buyer from the invoice (not copy monday's broken mirror).

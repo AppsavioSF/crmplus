@@ -17,3 +17,7 @@ prints its message.
 
 Limits: the base tables are simplified stand-ins (only the columns the Tasks automations read), so this proves
 the Tasks logic, not the whole schema. Run the same test files on a real staging database before production.
+
+## Standalone tests
+Each runs one migration against its own stand-in tables: `node commission-invoice.mjs` (Commission Invoices, 121 checks) and
+`node freight-invoice.mjs` (Transport Invoice freight tasks, 36 checks).

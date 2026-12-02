@@ -621,14 +621,41 @@ export async function createItem(boardId: string, name: string, columnValues: Re
   return { id: idData }
 }
 
-/** The invoice's "Kaarthika Transport Freight Invoice" task, as monday's
- *  automation made it: "<name> - Transport Task", linked both ways. */
-export async function createInvoiceTask(invoiceId: string, name: string): Promise<boolean> {
+/** What `createInvoiceTask` did: `task` = a real freight task in Tasks, `copy` = the old monday-shaped list (the database update
+ *  for freight tasks has not been run), `none` = nothing could be made. `note` is a sentence for the screen. */
+export interface InvoiceTaskResult { mode: 'task' | 'copy' | 'none'; note: string }
+
+/** True when the database does not have the function yet (the migration has not been run). */
+const functionMissing = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|schema cache|does not exist/i.test(e.message ?? ''))
+
+/** The invoice's "Transport Freight Invoice" task, as monday's automation made it: "<name> - Transport Task", linked both ways.
+ *  It is a real task in Tasks (one per invoice; made by the database, safe to repeat, and an existing freight task with the same
+ *  bill number is linked instead of duplicated). If the database function is not there yet, the old list is used so saving an
+ *  invoice never fails because of it. */
+export async function createInvoiceTask(invoiceId: string, name: string, hints: { amount?: number | null; buyerName?: string | null } = {}): Promise<InvoiceTaskResult> {
+  const { data, error } = await supabase.rpc('freight_task_for_invoice', {
+    p_item: invoiceId,
+    p_name: name,
+    p_amount: hints.amount !== undefined && hints.amount !== null && Number.isFinite(hints.amount) ? hints.amount : null,
+    p_buyer_name: hints.buyerName?.trim() || null,
+  })
+  if (!error) {
+    const r = (data ?? {}) as { task_no?: string; how?: string; needs_assignment?: boolean }
+    const no = r.task_no ?? ''
+    const what = r.how === 'existing' ? ` Freight task ${no} is already linked to this invoice.`
+      : r.how === 'dispatch_task' ? ` The existing freight task ${no} (same bill number) is now linked to this invoice.`
+      : ` Freight task ${no} created.`
+    return { mode: 'task', note: what + (r.needs_assignment ? ' No buyer matched, so it needs a buyer and a Person assigned in Tasks.' : '') }
+  }
+  if (!functionMissing(error)) throw new Error(error.message)
+
+  // fallback: the monday-shaped list, as before
   const tasks = await readBoard(TASK_BOARD_ID)
   const rel = tasks?.columns.find((c) => c.type === 'board_relation' && norm(c.title) === 'transportinvoice')
-  if (!tasks || !rel) return false
+  if (!tasks || !rel) return { mode: 'none', note: '' }
   await createItem(TASK_BOARD_ID, `${name} - Transport Task`, { [rel.id]: { item_ids: [invoiceId] } })
-  return true
+  return { mode: 'copy', note: ' Freight task added to the old list: run the freight-task migration so it appears in Tasks.' }
 }
 
 /** Stores a file for a row's file column (Supabase Storage, bucket

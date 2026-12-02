@@ -519,6 +519,8 @@ export function TaskQueue({
           node: (
             <>
               <strong>{t.title}</strong>
+              {/* a freight task made from a Transport Invoice with no matching buyer / Messenger: someone assigns it by hand */}
+              {d.needs_assignment === true && !t.assigned_to && <span className="chip warn" title={String(d.needs_assignment_reason ?? '')}>Needs assignment</span>}
               <span className="tk-sub mono">{t.task_no}</span>
             </>
           ),
@@ -595,7 +597,8 @@ export function TaskQueue({
         return n > 0 ? plain(`${n} ${n === 1 ? 'file' : 'files'}`) : none
       }
       case 'dispatch_link':
-        return plain((board?.key === 'freight' ? t.dispatch?.transporter_invoice_no : null) || t.dispatch?.mill_invoice_no || '')
+        // Freight: the Transport Invoice this task belongs to (or, for one raised from a dispatch, that dispatch's transporter invoice no.)
+        return plain((board?.key === 'freight' ? (typeof d.transport_invoice === 'string' && d.transport_invoice) || t.dispatch?.transporter_invoice_no : null) || t.dispatch?.mill_invoice_no || '')
       case 'commission_link':
         return plain(t.ci?.invoice_no ?? '')
       case 'acknowledgement':
