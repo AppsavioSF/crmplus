@@ -1,66 +1,69 @@
 /* ==========================================================================
    Design tokens: the single source of colour, type, space, shape and motion.
-   Calm teal and slate. Light is the default; dark is chosen by the theme
-   switch (data-theme="dark" on <html>, set by src/theme/ThemeProvider and by
-   the inline script in index.html before first paint). The media query is only
-   a fallback for the moment before that script has run.
+   "Salt and pepper": white (#FFFFFF), light grey (#D4D4D4), mid grey (#B3B3B3)
+   and charcoal (#2B2B2B), with soft in-between greys for large surfaces, and
+   calm, muted green / amber / red / blue kept ONLY for meaning (status,
+   warnings, charts). Light is the default; dark is chosen with the theme switch
+   (data-theme="dark" on <html>, set by src/theme/ThemeProvider and by the
+   inline script in index.html before first paint). The media query is only a
+   fallback for the instant before that script has run.
 
-   Every text/background pair used by the app was checked for WCAG AA (4.5:1)
-   in both themes; see docs/redesign/DESIGN-SYSTEM.md.
-   Old names (--surface-2, --brand-soft, --good-soft ...) are kept so existing
-   screens pick the new look without being rewritten.
+   Text pairs were checked for WCAG AA (4.5:1) in both themes; see
+   docs/redesign/DESIGN-SYSTEM.md. Old names (--surface-2, --brand-soft,
+   --good-soft ...) are kept so existing screens pick up the new look.
    ========================================================================== */
 
 :root {
-  /* colour: neutrals (cool slate) */
-  --ground: #f4f7f9;
+  /* colour: neutrals */
+  --ground: #f5f5f5;
   --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --surface-3: #ebf0f4;
-  --border: #e1e7ed;
-  --border-strong: #c9d3dc;
-  --ink: #12202b;
-  --ink-2: #46586a;
-  --ink-3: #566a7d;
+  --surface-2: #fafafa;
+  --surface-3: #ededed;
+  --border: #e3e3e3;
+  --border-strong: #d4d4d4;
+  --border-input: #b3b3b3;
+  --ink: #2b2b2b;
+  --ink-2: #555555;
+  --ink-3: #6b6b6b;
 
-  /* colour: brand (teal) */
-  --brand: #0a7570;
-  --brand-hover: #085f5b;
+  /* colour: primary = charcoal (--brand is kept as the name existing screens use) */
+  --brand: #2b2b2b;
+  --brand-hover: #000000;
   --brand-ink: #ffffff;
-  --brand-soft: #e4f4f2;
-  --brand-line: #b4dcd8;
+  --brand-soft: #efefef;
+  --brand-line: #d4d4d4;
   --action: var(--brand);
   --action-ink: var(--brand-ink);
   --primary-bg: var(--brand);
   --primary-ink: var(--brand-ink);
 
-  /* colour: state (calm, never decoration) */
-  --money: #8a5a08;
-  --money-soft: #fbf1de;
-  --good: #17744d;
-  --good-soft: #e2f3ea;
-  --warn: #9a6208;
-  --warn-soft: #fbf0da;
-  --crit: #b93a25;
-  --crit-soft: #fbe8e3;
-  --info: #2a67ae;
-  --info-soft: #e4eef9;
+  /* colour: state (muted, only for meaning) */
+  --money: #7a5410;
+  --money-soft: #f6efe0;
+  --good: #2a7048;
+  --good-soft: #e8f2ec;
+  --warn: #8a6212;
+  --warn-soft: #f7f0de;
+  --crit: #b03a2e;
+  --crit-soft: #f8e9e6;
+  --info: #3b6797;
+  --info-soft: #e8eff6;
 
-  /* colour: charts (muted, distinguishable in both themes) */
-  --c1: #0a7570;
-  --c2: #3b73c4;
-  --c3: #c2741a;
-  --c4: #9a5580;
+  /* colour: charts (graphite first, then muted hues that stay apart) */
+  --c1: #2b2b2b;
+  --c2: #6e8aa8;
+  --c3: #b58a45;
+  --c4: #8a8a8a;
 
-  /* colour: status labels (.tone-*), used as a tinted pill with a dot */
-  --tone-blue: #3b73c4;
-  --tone-orange: #c2741a;
-  --tone-green: #1f8a5b;
-  --tone-purple: #7a5bb8;
-  --tone-red: #c4452d;
-  --tone-grey: #64748b;
-  --tone-teal: #0a7570;
-  --tone-yellow: #a27a12;
+  /* colour: status labels (.tone-*), shown as a tinted pill with a dot */
+  --tone-blue: #4a78a8;
+  --tone-orange: #b87333;
+  --tone-green: #3b8a5c;
+  --tone-purple: #7d6a9a;
+  --tone-red: #b84a3c;
+  --tone-grey: #7a7a7a;
+  --tone-teal: #4a4a4a;
+  --tone-yellow: #a07f1c;
 
   /* type */
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -90,10 +93,10 @@
   --r-md: 10px;
   --r-lg: 14px;
   --radius: var(--r-md);
-  --shadow: 0 1px 2px rgba(18, 32, 43, 0.05), 0 6px 20px -10px rgba(18, 32, 43, 0.14);
-  --shadow-lift: 0 2px 4px rgba(18, 32, 43, 0.06), 0 22px 44px -18px rgba(18, 32, 43, 0.26);
-  --shadow-pop: 0 4px 10px rgba(18, 32, 43, 0.08), 0 28px 56px -20px rgba(18, 32, 43, 0.34);
-  --ring: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent);
+  --shadow: 0 1px 2px rgba(20, 20, 20, 0.05), 0 6px 20px -10px rgba(20, 20, 20, 0.14);
+  --shadow-lift: 0 2px 4px rgba(20, 20, 20, 0.06), 0 22px 44px -18px rgba(20, 20, 20, 0.26);
+  --shadow-pop: 0 4px 10px rgba(20, 20, 20, 0.08), 0 28px 56px -20px rgba(20, 20, 20, 0.34);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent);
 
   /* motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -104,46 +107,47 @@
 }
 
 :root[data-theme='dark'] {
-  --ground: #0b1318;
-  --surface: #111b22;
-  --surface-2: #162229;
-  --surface-3: #1c2a34;
-  --border: #25343f;
-  --border-strong: #35495a;
-  --ink: #e7eef3;
-  --ink-2: #a8b8c5;
-  --ink-3: #8095a6;
+  --ground: #1a1a1a;
+  --surface: #222222;
+  --surface-2: #272727;
+  --surface-3: #333333;
+  --border: #353535;
+  --border-strong: #4a4a4a;
+  --border-input: #5c5c5c;
+  --ink: #f5f5f5;
+  --ink-2: #d4d4d4;
+  --ink-3: #a3a3a3;
 
-  --brand: #43c6b8;
-  --brand-hover: #63d4c8;
-  --brand-ink: #06201e;
-  --brand-soft: #123533;
-  --brand-line: #1f5a55;
+  --brand: #f5f5f5;
+  --brand-hover: #ffffff;
+  --brand-ink: #1a1a1a;
+  --brand-soft: #333333;
+  --brand-line: #4a4a4a;
 
-  --money: #e0a53b;
-  --money-soft: #2e2612;
-  --good: #4cc28a;
-  --good-soft: #12301f;
-  --warn: #e0a53b;
-  --warn-soft: #2e2512;
-  --crit: #f08a78;
-  --crit-soft: #351b18;
-  --info: #6fa8ea;
-  --info-soft: #14263b;
+  --money: #ddae4b;
+  --money-soft: #2e2712;
+  --good: #5dbb86;
+  --good-soft: #15291d;
+  --warn: #ddae4b;
+  --warn-soft: #2d2512;
+  --crit: #ee8878;
+  --crit-soft: #331c19;
+  --info: #7faee0;
+  --info-soft: #162536;
 
-  --c1: #43c6b8;
-  --c2: #6fa8ea;
-  --c3: #e0a53b;
-  --c4: #cf8fb4;
+  --c1: #f5f5f5;
+  --c2: #7faee0;
+  --c3: #ddae4b;
+  --c4: #a3a3a3;
 
-  --tone-blue: #6fa8ea;
-  --tone-orange: #e0a53b;
-  --tone-green: #4cc28a;
-  --tone-purple: #b39ae6;
-  --tone-red: #f08a78;
-  --tone-grey: #94a3b8;
-  --tone-teal: #43c6b8;
-  --tone-yellow: #e0c04a;
+  --tone-blue: #7faee0;
+  --tone-orange: #e0a060;
+  --tone-green: #5dbb86;
+  --tone-purple: #b7a3d6;
+  --tone-red: #ee8878;
+  --tone-grey: #a3a3a3;
+  --tone-teal: #d4d4d4;
+  --tone-yellow: #ddc060;
 
   --shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
   --shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 44px -16px rgba(0, 0, 0, 0.75);
@@ -155,20 +159,21 @@
 /* Fallback for the instant before the inline script in index.html has set data-theme. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --ground: #0b1318;
-    --surface: #111b22;
-    --surface-2: #162229;
-    --surface-3: #1c2a34;
-    --border: #25343f;
-    --border-strong: #35495a;
-    --ink: #e7eef3;
-    --ink-2: #a8b8c5;
-    --ink-3: #8095a6;
-    --brand: #43c6b8;
-    --brand-hover: #63d4c8;
-    --brand-ink: #06201e;
-    --brand-soft: #123533;
-    --brand-line: #1f5a55;
+    --ground: #1a1a1a;
+    --surface: #222222;
+    --surface-2: #272727;
+    --surface-3: #333333;
+    --border: #353535;
+    --border-strong: #4a4a4a;
+    --border-input: #5c5c5c;
+    --ink: #f5f5f5;
+    --ink-2: #d4d4d4;
+    --ink-3: #a3a3a3;
+    --brand: #f5f5f5;
+    --brand-hover: #ffffff;
+    --brand-ink: #1a1a1a;
+    --brand-soft: #333333;
+    --brand-line: #4a4a4a;
     color-scheme: dark;
   }
 }

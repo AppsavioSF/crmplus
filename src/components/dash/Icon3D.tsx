@@ -11,13 +11,14 @@ export type IconName =
 export type IconTone = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'teal' | 'pink'
 
 const TONES: Record<IconTone, { light: string; mid: string; dark: string }> = {
-  blue: { light: '#8aa0ff', mid: '#4a62e8', dark: '#2a3aa8' },
-  green: { light: '#62dcab', mid: '#1fa97a', dark: '#0e7352' },
-  amber: { light: '#ffd887', mid: '#f0a21f', dark: '#b0720c' },
-  red: { light: '#ff9f90', mid: '#ec5a47', dark: '#a8301f' },
-  purple: { light: '#c5a8ff', mid: '#8e5df0', dark: '#5b34b5' },
-  teal: { light: '#74e6e9', mid: '#1fb5bd', dark: '#107d85' },
-  pink: { light: '#ffa2d4', mid: '#e0508f', dark: '#9c2a63' },
+  // graphite and silver blocks for the neutral tones; muted green, amber and red only where the colour means something
+  blue: { light: '#8a8a8a', mid: '#4a4a4a', dark: '#2b2b2b' },
+  purple: { light: '#a3a3a3', mid: '#6b6b6b', dark: '#3d3d3d' },
+  teal: { light: '#b3b3b3', mid: '#7a7a7a', dark: '#4a4a4a' },
+  pink: { light: '#c4c4c4', mid: '#8a8a8a', dark: '#555555' },
+  green: { light: '#8fcba9', mid: '#4b9a70', dark: '#2f6b4a' },
+  amber: { light: '#e6c98a', mid: '#c19a45', dark: '#8a6a22' },
+  red: { light: '#e8a396', mid: '#c25a49', dark: '#8a3326' },
 }
 
 /** The signs, drawn on a 24 x 24 grid, white strokes. */

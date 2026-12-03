@@ -5,7 +5,7 @@ import { ThemeSwitch, useTheme } from '../theme/ThemeProvider'
 
 const SWATCHES: { group: string; items: [string, string][] }[] = [
   { group: 'Neutrals', items: [['ground', 'Page'], ['surface', 'Card'], ['surface-2', 'Subtle'], ['surface-3', 'Hover / track'], ['border', 'Border'], ['border-strong', 'Input border'], ['ink', 'Text'], ['ink-2', 'Text 2'], ['ink-3', 'Text 3 (hints)']] },
-  { group: 'Brand', items: [['brand', 'Teal'], ['brand-hover', 'Teal hover'], ['brand-soft', 'Teal tint'], ['brand-line', 'Teal line']] },
+  { group: 'Brand', items: [['brand', 'Primary (pepper)'], ['brand-hover', 'Primary hover'], ['brand-soft', 'Primary tint'], ['brand-line', 'Primary line'], ['border-input', 'Input border']] },
   { group: 'State', items: [['good', 'Good'], ['good-soft', 'Good tint'], ['warn', 'Warning'], ['warn-soft', 'Warning tint'], ['crit', 'Critical'], ['crit-soft', 'Critical tint'], ['info', 'Info'], ['info-soft', 'Info tint'], ['money', 'Money']] },
   { group: 'Charts', items: [['c1', 'Series 1'], ['c2', 'Series 2'], ['c3', 'Series 3'], ['c4', 'Series 4']] },
 ]
@@ -27,7 +27,7 @@ export default function Design() {
       <div className="page-head">
         <div>
           <h1>Design system</h1>
-          <p className="page-sub">Calm teal and slate. Showing the {resolved} theme (your choice: {pref}). A review page only: it reads no data.</p>
+          <p className="page-sub">Salt and pepper: white, light grey, mid grey and charcoal; muted green, amber, red and blue only for meaning. Showing the {resolved} theme (your choice: {pref}). A review page only: it reads no data.</p>
         </div>
         <ThemeSwitch />
       </div>
