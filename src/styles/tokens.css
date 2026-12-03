@@ -1,0 +1,174 @@
+/* ==========================================================================
+   Design tokens: the single source of colour, type, space, shape and motion.
+   Calm teal and slate. Light is the default; dark is chosen by the theme
+   switch (data-theme="dark" on <html>, set by src/theme/ThemeProvider and by
+   the inline script in index.html before first paint). The media query is only
+   a fallback for the moment before that script has run.
+
+   Every text/background pair used by the app was checked for WCAG AA (4.5:1)
+   in both themes; see docs/redesign/DESIGN-SYSTEM.md.
+   Old names (--surface-2, --brand-soft, --good-soft ...) are kept so existing
+   screens pick the new look without being rewritten.
+   ========================================================================== */
+
+:root {
+  /* colour: neutrals (cool slate) */
+  --ground: #f4f7f9;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #ebf0f4;
+  --border: #e1e7ed;
+  --border-strong: #c9d3dc;
+  --ink: #12202b;
+  --ink-2: #46586a;
+  --ink-3: #566a7d;
+
+  /* colour: brand (teal) */
+  --brand: #0a7570;
+  --brand-hover: #085f5b;
+  --brand-ink: #ffffff;
+  --brand-soft: #e4f4f2;
+  --brand-line: #b4dcd8;
+  --action: var(--brand);
+  --action-ink: var(--brand-ink);
+  --primary-bg: var(--brand);
+  --primary-ink: var(--brand-ink);
+
+  /* colour: state (calm, never decoration) */
+  --money: #8a5a08;
+  --money-soft: #fbf1de;
+  --good: #17744d;
+  --good-soft: #e2f3ea;
+  --warn: #9a6208;
+  --warn-soft: #fbf0da;
+  --crit: #b93a25;
+  --crit-soft: #fbe8e3;
+  --info: #2a67ae;
+  --info-soft: #e4eef9;
+
+  /* colour: charts (muted, distinguishable in both themes) */
+  --c1: #0a7570;
+  --c2: #3b73c4;
+  --c3: #c2741a;
+  --c4: #9a5580;
+
+  /* colour: status labels (.tone-*), used as a tinted pill with a dot */
+  --tone-blue: #3b73c4;
+  --tone-orange: #c2741a;
+  --tone-green: #1f8a5b;
+  --tone-purple: #7a5bb8;
+  --tone-red: #c4452d;
+  --tone-grey: #64748b;
+  --tone-teal: #0a7570;
+  --tone-yellow: #a27a12;
+
+  /* type */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --display: var(--font-sans);
+  --body: var(--font-sans);
+  --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 24px;
+  --fs-2xl: 30px;
+
+  /* space (4 px scale) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* shape and depth */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --radius: var(--r-md);
+  --shadow: 0 1px 2px rgba(18, 32, 43, 0.05), 0 6px 20px -10px rgba(18, 32, 43, 0.14);
+  --shadow-lift: 0 2px 4px rgba(18, 32, 43, 0.06), 0 22px 44px -18px rgba(18, 32, 43, 0.26);
+  --shadow-pop: 0 4px 10px rgba(18, 32, 43, 0.08), 0 28px 56px -20px rgba(18, 32, 43, 0.34);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--brand) 28%, transparent);
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --ground: #0b1318;
+  --surface: #111b22;
+  --surface-2: #162229;
+  --surface-3: #1c2a34;
+  --border: #25343f;
+  --border-strong: #35495a;
+  --ink: #e7eef3;
+  --ink-2: #a8b8c5;
+  --ink-3: #8095a6;
+
+  --brand: #43c6b8;
+  --brand-hover: #63d4c8;
+  --brand-ink: #06201e;
+  --brand-soft: #123533;
+  --brand-line: #1f5a55;
+
+  --money: #e0a53b;
+  --money-soft: #2e2612;
+  --good: #4cc28a;
+  --good-soft: #12301f;
+  --warn: #e0a53b;
+  --warn-soft: #2e2512;
+  --crit: #f08a78;
+  --crit-soft: #351b18;
+  --info: #6fa8ea;
+  --info-soft: #14263b;
+
+  --c1: #43c6b8;
+  --c2: #6fa8ea;
+  --c3: #e0a53b;
+  --c4: #cf8fb4;
+
+  --tone-blue: #6fa8ea;
+  --tone-orange: #e0a53b;
+  --tone-green: #4cc28a;
+  --tone-purple: #b39ae6;
+  --tone-red: #f08a78;
+  --tone-grey: #94a3b8;
+  --tone-teal: #43c6b8;
+  --tone-yellow: #e0c04a;
+
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 44px -16px rgba(0, 0, 0, 0.75);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 28px 56px -16px rgba(0, 0, 0, 0.85);
+
+  color-scheme: dark;
+}
+
+/* Fallback for the instant before the inline script in index.html has set data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ground: #0b1318;
+    --surface: #111b22;
+    --surface-2: #162229;
+    --surface-3: #1c2a34;
+    --border: #25343f;
+    --border-strong: #35495a;
+    --ink: #e7eef3;
+    --ink-2: #a8b8c5;
+    --ink-3: #8095a6;
+    --brand: #43c6b8;
+    --brand-hover: #63d4c8;
+    --brand-ink: #06201e;
+    --brand-soft: #123533;
+    --brand-line: #1f5a55;
+    color-scheme: dark;
+  }
+}

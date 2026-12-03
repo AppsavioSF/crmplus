@@ -14,6 +14,7 @@ import { BrandMark } from './BrandMark'
 import NotificationBell from './NotificationBell'
 import { ToastHost } from './Toast'
 import { REGISTERS } from '../pages/MasterData'
+import { ThemeSwitch } from '../theme/ThemeProvider'
 
 interface NavItem {
   to: string
@@ -302,6 +303,10 @@ function UserMenu({ name, sub, onSignOut }: { name: string; sub: string; onSignO
             <span className="small muted">{sub}</span>
           </div>
           <Link role="menuitem" className="pop-item" to="/account" onClick={() => setOpen(false)}>My account</Link>
+          <div className="pop-theme">
+            <span className="small muted">Theme</span>
+            <ThemeSwitch compact />
+          </div>
           <button role="menuitem" type="button" className="pop-item" onClick={onSignOut}>Sign out</button>
         </div>
       )}
