@@ -15,6 +15,7 @@
           var r = document.documentElement
           r.setAttribute('data-theme', dark ? 'dark' : 'light')
           r.setAttribute('data-theme-pref', p)
+          r.setAttribute('data-density', localStorage.getItem('cd-density') === 'compact' ? 'compact' : 'comfortable')
         } catch (e) {}
       })()
     </script>

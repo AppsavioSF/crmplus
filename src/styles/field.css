@@ -9,7 +9,7 @@
 .bell-item .bell-msg { color: var(--ink-2); }
 
 .btn.big { min-height: 48px; font-size: 15px; justify-content: center; }
-.field-view { max-width: 40rem; margin: 0 auto; }
+.tk-page.field-view, .field-view { max-width: 40rem; margin: 0 auto; height: auto; align-content: start; }
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .field-head h1 { margin: 0; }
 .field-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

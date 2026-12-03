@@ -1,3 +1,4 @@
+import { Segmented } from '../ui/Segmented'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 /** The person's choice. 'system' follows the operating system and changes with it. */
@@ -58,28 +59,53 @@ export function useTheme(): Ctx {
   return c
 }
 
+export type Density = 'comfortable' | 'compact'
+const DENSITY_KEY = 'cd-density'
+
+function readDensity(): Density {
+  try {
+    return localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'
+  } catch {
+    return 'comfortable'
+  }
+}
+
+/** Row density for tables and lists (Comfortable or Compact), kept in this browser. */
+export function useDensity() {
+  const [density, setDensityState] = useState<Density>(readDensity)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-density', density)
+  }, [density])
+  const setDensity = useCallback((d: Density) => {
+    setDensityState(d)
+    try { localStorage.setItem(DENSITY_KEY, d) } catch { /* applies for this visit only */ }
+  }, [])
+  return { density, setDensity }
+}
+
 /** Light / Dark / System as a small segmented control. */
 export function ThemeSwitch({ compact = false }: { compact?: boolean }) {
   const { pref, setPref } = useTheme()
-  const opts: { v: ThemePref; label: string }[] = [
-    { v: 'light', label: 'Light' },
-    { v: 'dark', label: 'Dark' },
-    { v: 'system', label: 'System' },
-  ]
   return (
-    <div className={`theme-switch${compact ? ' compact' : ''}`} role="radiogroup" aria-label="Theme">
-      {opts.map((o) => (
-        <button
-          key={o.v}
-          type="button"
-          role="radio"
-          aria-checked={pref === o.v}
-          className={pref === o.v ? 'on' : ''}
-          onClick={() => setPref(o.v)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <Segmented<ThemePref>
+      label="Theme"
+      compact={compact}
+      value={pref}
+      onChange={setPref}
+      options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]}
+    />
+  )
+}
+
+export function DensitySwitch({ compact = false }: { compact?: boolean }) {
+  const { density, setDensity } = useDensity()
+  return (
+    <Segmented<Density>
+      label="Row density"
+      compact={compact}
+      value={density}
+      onChange={setDensity}
+      options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]}
+    />
   )
 }

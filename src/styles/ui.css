@@ -1,0 +1,58 @@
+/* The src/ui component layer, plus screen-wide polish that goes with it. Tokens come from tokens.css. */
+
+/* Screens built on .md-page / .tk-page fill the content area like every other screen (they used to be centred at 80rem). */
+.md-page, .tk-page { max-width: none; margin: 0; }
+
+/* One heading rhythm for every screen */
+.page-head h1, .md-head h1, .tk-head h1, .ui-page-head h1 { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+
+.ui-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-bottom: var(--sp-5); }
+.ui-page-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.ui-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow); }
+.ui-card.pad { padding: var(--sp-5); }
+.ui-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--sp-3); }
+.ui-card-head h2 { font-size: var(--fs-md); font-weight: 600; }
+.ui-card-actions { display: flex; gap: 8px; }
+
+.ui-stat { display: grid; gap: 2px; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.ui-stat-label { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 500; }
+.ui-stat-value { font-size: var(--fs-lg); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ui-stat-hint { font-size: var(--fs-xs); color: var(--ink-2); }
+
+.ui-empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 36px 20px; color: var(--ink-2); }
+.ui-empty strong { color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.ui-empty p { margin: 0; max-width: 44ch; font-size: var(--fs-sm); color: var(--ink-3); }
+.ui-empty-art { width: 56px; height: 56px; stroke: var(--border-input); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 6px; }
+.ui-error { border: 1px dashed var(--border-strong); border-radius: var(--r-md); background: var(--surface); margin: 8px 0; }
+.ui-error-actions { display: flex; gap: 8px; margin-top: 10px; }
+.ui-error code { word-break: break-word; }
+
+.ui-skel { display: grid; gap: 10px; }
+.ui-skel-line { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-3) 25%, var(--border) 37%, var(--surface-3) 63%); background-size: 400% 100%; animation: ui-shimmer 1.4s ease infinite; }
+.ui-skel-table { display: grid; gap: 14px; padding: 16px; }
+.ui-skel-row { display: grid; gap: 16px; }
+@keyframes ui-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .ui-skel-line { animation: none; } }
+
+.btn .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+
+/* Row density: Comfortable (default) or Compact (more rows on screen). Set in the account menu. */
+:root[data-density='compact'] td { padding-top: 6px; padding-bottom: 6px; }
+:root[data-density='compact'] th { padding-top: 8px; padding-bottom: 8px; }
+:root[data-density='compact'] .bgroup-table td { padding-top: 5px; padding-bottom: 5px; }
+:root[data-density='compact'] .btn { padding-top: 6px; padding-bottom: 6px; }
+:root[data-density='compact'] .nav-item { padding-top: 6px; padding-bottom: 6px; }
+
+/* Rows: a calm hover, and a keyboard-visible focus on clickable rows */
+tbody tr { transition: background var(--t-fast) ease; }
+tr.clickable:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* Touch devices: comfortable hit areas without enlarging the desktop layout */
+@media (pointer: coarse) {
+  .btn { min-height: 40px; }
+  .btn.sm { min-height: 34px; }
+  .field input, .field select, .field textarea, select { min-height: 42px; font-size: 16px; }
+  .chip, .status-pill { min-height: 26px; }
+  .pop-item { padding: 11px 12px; }
+}

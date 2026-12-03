@@ -14,7 +14,9 @@ import NotificationBell from './NotificationBell'
 import { ToastHost } from './Toast'
 import CommandPalette, { type Screen } from './CommandPalette'
 import { REGISTERS } from '../pages/MasterData'
-import { ThemeSwitch } from '../theme/ThemeProvider'
+import { DensitySwitch, ThemeSwitch } from '../theme/ThemeProvider'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { useTableA11y } from '../ui/useTableA11y'
 
 interface NavItem {
   to: string
@@ -181,6 +183,8 @@ export function AppShell() {
   const location = useLocation()
   const [open, setOpen] = useState<Record<string, boolean>>(() => readOpen())
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const contentRef = useRef<HTMLElement>(null)
+  useTableA11y(contentRef)
   /** The overlay menu on a phone. */
   const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -293,6 +297,7 @@ export function AppShell() {
 
   return (
     <div className={`shell${collapsed ? ' rail-collapsed' : ''}${menuOpen ? ' menu-open' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to the main content</a>
       <aside className="rail" id="main-rail" aria-label="Sidebar">
         <div className="rail-brand">
           <BrandMark org={meta?.org} />
@@ -373,8 +378,10 @@ export function AppShell() {
             />
           </div>
         </header>
-        <main className="content" id="main-content">
-          <Outlet />
+        <main className="content" id="main-content" ref={contentRef} tabIndex={-1}>
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
         <nav className="tabbar" aria-label="Quick navigation">
           {tabs.map((t) => (
@@ -419,6 +426,8 @@ function UserMenu({ name, sub, onSignOut }: { name: string; sub: string; onSignO
           <div className="pop-theme">
             <span className="small muted">Theme</span>
             <ThemeSwitch compact />
+            <span className="small muted">Row density</span>
+            <DensitySwitch compact />
           </div>
           <button role="menuitem" type="button" className="pop-item" onClick={onSignOut}>Sign out</button>
         </div>

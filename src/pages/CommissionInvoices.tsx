@@ -890,7 +890,7 @@ function NewInvoice({ refs, onClose, onCreated }: {
 
   return (
     <Modal
-      title="Commission Invoice Creation Form"
+      title="New commission invoice"
       size="xl"
       onClose={onClose}
       footer={
