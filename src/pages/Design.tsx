@@ -1,4 +1,6 @@
-import { ThemeSwitch, useTheme } from '../theme/ThemeProvider'
+import { DensitySwitch, ThemeSwitch, useTheme } from '../theme/ThemeProvider'
+import { Badge, Button, Card, EmptyState, PageHeader, Segmented, Skeleton, Stat, StatusLabel } from '../ui'
+import { useState } from 'react'
 
 /** Style tile for the redesign: every token and the core components in one place, in the current theme.
  *  Open at /design. It reads no data and changes nothing; use it to review colour, type and components. */
@@ -22,6 +24,7 @@ const TYPE: [string, string, string][] = [
 
 export default function Design() {
   const { pref, resolved } = useTheme()
+  const [period, setPeriod] = useState<'7' | '30' | '90'>('30')
   return (
     <div className="ds">
       <div className="page-head">
@@ -117,6 +120,25 @@ export default function Design() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section>
+        <h2>Components (src/ui)</h2>
+        <PageHeader title="Page header" subtitle="A title, one line of help, and the main action on the right." actions={<><Button>Export</Button><Button variant="primary">New deal</Button></>} />
+        <div className="ds-row">
+          <Segmented<'7' | '30' | '90'> label="Period" value={period} onChange={setPeriod} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} />
+          <DensitySwitch />
+          <Button variant="primary" loading>Saving</Button>
+          <Badge>12</Badge><Badge tone="good">Paid</Badge><StatusLabel tone="orange">Part dispatched</StatusLabel>
+        </div>
+        <div className="ds-row">
+          <Stat label="Outstanding" value="₹ 30.1 K" hint="₹ 30.1 K overdue" />
+          <Stat label="Open tasks" value="35" hint="20 overdue" />
+        </div>
+        <Card title="Card with actions" actions={<Button size="sm">View all</Button>}>
+          <Skeleton lines={3} />
+        </Card>
+        <Card padded={false}><EmptyState title="Nothing here yet" hint="Say what is missing and what to do about it." action={<Button variant="primary">Add the first one</Button>} /></Card>
       </section>
 
       <section>
