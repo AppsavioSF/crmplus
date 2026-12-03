@@ -92,7 +92,7 @@ export default function Users() {
     <>
       <header className="page-head">
         <div>
-          <h1>Users &amp; roles</h1>
+          <h1>Users and roles</h1>
           <p className="page-sub">
             Each person has one role, and the role decides what they can do. Admin can do everything.
           </p>

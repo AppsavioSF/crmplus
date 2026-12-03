@@ -127,7 +127,7 @@ const NAV: NavSection[] = [
     startClosed: true,
     items: [
       { to: '/staff-efficiency', label: 'Staff efficiency', icon: I.chart, permission: 'user.manage' },
-      { to: '/users', label: 'Users & roles', icon: I.users, permission: 'user.manage' },
+      { to: '/users', label: 'Users and roles', icon: I.users, permission: 'user.manage' },
       { to: '/audit', label: 'Audit log', icon: I.audit, permission: 'audit.view' },
       { to: '/transporter-type-details', label: 'Transporter Type Details', icon: I.truck, anyOf: ORDER },
       { to: '/transport-invoices', label: 'Transport Invoice', icon: I.truck, anyOf: ORDER },

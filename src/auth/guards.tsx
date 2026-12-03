@@ -37,7 +37,7 @@ export function RequirePermission({ permission }: { permission: string }) {
       <h2 className="card-title">Not available to your account</h2>
       <p className="muted">
         Your role doesn’t include “{label ?? permission}”. An Admin can change your role under
-        Users &amp; roles.
+        Users and roles.
       </p>
     </div>
   )
