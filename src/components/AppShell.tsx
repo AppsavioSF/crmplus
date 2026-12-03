@@ -127,7 +127,7 @@ const NAV: NavSection[] = [
     startClosed: true,
     items: [
       { to: '/staff-efficiency', label: 'Staff efficiency', icon: I.chart, permission: 'user.manage' },
-      { to: '/users', label: 'Users & permissions', icon: I.users, permission: 'user.manage' },
+      { to: '/users', label: 'Users & roles', icon: I.users, permission: 'user.manage' },
       { to: '/audit', label: 'Audit log', icon: I.audit, permission: 'audit.view' },
       { to: '/transporter-type-details', label: 'Transporter Type Details', icon: I.truck, anyOf: ORDER },
       { to: '/transport-invoices', label: 'Transport Invoice', icon: I.truck, anyOf: ORDER },
@@ -271,7 +271,7 @@ export function AppShell() {
             <NotificationBell />
             <UserMenu
               name={me?.name ?? ''}
-              sub={me?.is_admin ? 'Administrator' : me?.job_title || `${me?.permissions.length ?? 0} permissions`}
+              sub={meta?.roles.find((r) => r.key === me?.role)?.label ?? me?.job_title ?? ''}
               onSignOut={() => void onSignOut()}
             />
           </div>

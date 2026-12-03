@@ -109,7 +109,7 @@ async function storePdf(inv: CommissionInvoiceRow, refs: Refs): Promise<{ blob: 
 
 export default function CommissionInvoices() {
   const { can } = useAuth()
-  const canManage = can('order.manage')
+  const canManage = can('commission.manage')
   const people = useProfileNames()
   const [rows, setRows] = useState<CommissionInvoiceRow[] | null>(null)
   const [refs, setRefs] = useState<Refs>({ companies: [], buyers: [], suppliers: [] })

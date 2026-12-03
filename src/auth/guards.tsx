@@ -36,8 +36,8 @@ export function RequirePermission({ permission }: { permission: string }) {
     <div className="card pad narrow-card">
       <h2 className="card-title">Not available to your account</h2>
       <p className="muted">
-        This screen needs the “{label ?? permission}” permission. An administrator can grant it
-        under Users.
+        Your role doesn’t include “{label ?? permission}”. An Admin can change your role under
+        Users &amp; roles.
       </p>
     </div>
   )

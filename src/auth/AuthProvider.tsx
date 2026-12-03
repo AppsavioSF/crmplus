@@ -16,8 +16,8 @@ import {
   type ReactNode,
 } from 'react'
 import { supabase } from '../lib/supabase'
-import { PASSWORD_POLICY, PROFILE_TEMPLATES } from '../api/types'
-import type { Me, Meta, PermissionDef, PublicConfig } from '../api/types'
+import { PASSWORD_POLICY } from '../api/types'
+import type { Me, Meta, PermissionDef, PublicConfig, RoleDef } from '../api/types'
 
 interface AuthValue {
   /** null once we know nobody is signed in; undefined while we are still asking. */
@@ -47,20 +47,22 @@ async function loadOrg(): Promise<PublicConfig['org']> {
 }
 
 async function loadMe(userId: string, email: string): Promise<Me | null> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, email, name, job_title, is_admin, is_active, must_change_password, profile_template, last_login_at, created_at')
-    .eq('id', userId)
-    .maybeSingle()
+  const { data: profile } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
   if (!profile) return null
 
-  const { data: grants } = await supabase.from('user_permissions').select('permission').eq('user_id', userId)
-  const granted = (grants ?? []).map((g) => g.permission as string)
-
-  let permissions = granted
-  if (profile.is_admin) {
+  // What a person may do comes from their one role (role_permissions). Admin holds everything.
+  // Before the roles migration is applied there is no role column: fall back to the old ticked list.
+  const role: string = profile.role ?? (profile.is_admin ? 'admin' : '')
+  let permissions: string[]
+  if (role === 'admin') {
     const { data: catalogue } = await supabase.from('permission_catalogue').select('key')
     permissions = (catalogue ?? []).map((c) => c.key as string)
+  } else if (profile.role) {
+    const { data: rows } = await supabase.from('role_permissions').select('permission').eq('role', role)
+    permissions = (rows ?? []).map((r) => r.permission as string)
+  } else {
+    const { data: grants } = await supabase.from('user_permissions').select('permission').eq('user_id', userId)
+    permissions = (grants ?? []).map((g) => g.permission as string)
   }
 
   return {
@@ -68,15 +70,27 @@ async function loadMe(userId: string, email: string): Promise<Me | null> {
     email: profile.email ?? email,
     name: profile.name,
     job_title: profile.job_title,
-    is_admin: profile.is_admin,
+    role,
+    is_admin: role === 'admin',
     is_active: profile.is_active,
     must_change_password: profile.must_change_password,
-    profile_template: profile.profile_template,
     last_login_at: profile.last_login_at,
     created_at: profile.created_at,
     permissions,
-    granted_permissions: granted,
   }
+}
+
+async function loadRoles(): Promise<RoleDef[]> {
+  const [{ data: roles }, { data: grants }] = await Promise.all([
+    supabase.from('roles').select('key, label, description').order('sort_order'),
+    supabase.from('role_permissions').select('role, permission'),
+  ])
+  return (roles ?? []).map((r) => ({
+    key: r.key as string,
+    label: r.label as string,
+    description: r.description as string,
+    permissions: (grants ?? []).filter((g) => g.role === r.key).map((g) => g.permission as string),
+  }))
 }
 
 async function loadCatalogue(): Promise<{ catalogue: PermissionDef[]; groups: string[] }> {
@@ -107,13 +121,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     try {
-      const { catalogue, groups } = await loadCatalogue()
+      const [{ catalogue, groups }, roles] = await Promise.all([loadCatalogue(), loadRoles()])
       setMeta({
         org,
         user,
         permission_catalogue: catalogue,
         permission_groups: groups,
-        profile_templates: PROFILE_TEMPLATES,
+        roles,
         password_policy: PASSWORD_POLICY,
         mail_enabled: true,
       })

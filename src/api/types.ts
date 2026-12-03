@@ -32,16 +32,16 @@ export interface Me {
   email: string
   name: string
   job_title: string | null
+  /** The person's one role (roles.key). Their rights come from it. */
+  role: string
+  /** True when the role is Admin. */
   is_admin: boolean
   is_active: boolean
   must_change_password: boolean
-  profile_template: string | null
   last_login_at: string | null
   created_at: string
-  /** Everything this user may do. For an administrator, the whole catalogue. */
+  /** Everything this user may do, from their role. For Admin, the whole catalogue. */
   permissions: string[]
-  /** Only what an administrator ticked, ignoring the admin override. */
-  granted_permissions: string[]
 }
 
 export interface PermissionDef {
@@ -52,8 +52,9 @@ export interface PermissionDef {
   dangerous: boolean
 }
 
-export interface ProfileTemplate {
-  id: string
+/** A role from the roles table and what it can do (role_permissions). Admin lists none: it holds everything. */
+export interface RoleDef {
+  key: string
   label: string
   description: string
   permissions: string[]
@@ -64,7 +65,7 @@ export interface Meta {
   user: Me
   permission_catalogue: PermissionDef[]
   permission_groups: string[]
-  profile_templates: ProfileTemplate[]
+  roles: RoleDef[]
   password_policy: PasswordPolicy
   mail_enabled: boolean
 }
@@ -774,71 +775,6 @@ export interface DealChange {
   changed_by: string | null
   changed_at: string
 }
-
-/** Starting points offered when creating a user -- there is no server-side
- *  PROFILE_TEMPLATES constant anymore, so this is kept in the frontend. The
- *  keys match profiles.profile_template and permission_catalogue.key. */
-export const PROFILE_TEMPLATES: ProfileTemplate[] = [
-  {
-    id: 'sales', label: 'Sales',
-    description: 'Raises enquiries, collects mill quotations, gets the buyer’s approval and confirms the order.',
-    permissions: [
-      'deal.read', 'quote.read', 'money.read', 'document.read', 'report.view',
-      'deal.create', 'deal.edit', 'deal.mark_lost', 'quote.manage', 'order.read', 'order.manage',
-      'document.upload', 'buyer.manage', 'mill.manage', 'article.manage', 'stage.move_back',
-      'lead.manage', 'lead.qualify', 'sc.read', 'sc.manage', 'transport.read', 'transport.manage', 'jobprocess.read', 'jobprocess.manage',
-      'stage.move.lead', 'stage.move.enquiry', 'stage.move.quoted', 'stage.move.approval',
-      'stage.move.order', 'stage.move.sent',
-      'task.read', 'task.work', 'message.send',
-    ],
-  },
-  {
-    id: 'ops', label: 'Backend operations',
-    description: 'Runs the order at the mill: acknowledgement, production, QC, shipment and delivery.',
-    permissions: [
-      'deal.read', 'quote.read', 'money.read', 'document.read', 'report.view',
-      'deal.edit', 'document.upload', 'buyer.manage', 'mill.manage', 'stage.move_back',
-      'stage.move.sent', 'stage.move.production', 'stage.move.shipped', 'stage.move.delivered',
-      'task.read', 'task.work',
-    ],
-  },
-  {
-    id: 'accounts', label: 'Accounts',
-    description: 'Raises the buyer invoice, tracks payment, invoices the mill for commission and closes the deal.',
-    permissions: [
-      'deal.read', 'quote.read', 'money.read', 'document.read', 'report.view',
-      'deal.edit', 'invoice.edit', 'commission.edit', 'closeout.edit',
-      'document.upload', 'report.export', 'audit.view', 'stage.move_back',
-      'stage.move.invoiced', 'stage.move.paid', 'stage.move.comm_invoiced',
-      'stage.move.comm_paid', 'stage.move.closed', 'md_contact.view',
-      'task.read', 'task.manage', 'task.work', 'message.send', 'message.view',
-    ],
-  },
-  {
-    id: 'management', label: 'Management',
-    description: 'Sees everything, signs deals off at close, does not work them day to day.',
-    permissions: [
-      'deal.read', 'quote.read', 'money.read', 'document.read', 'report.view',
-      'deal.approve', 'order.read', 'report.export', 'audit.view', 'sc.read', 'transport.read', 'jobprocess.read', 'closeout.edit', 'stage.move.closed', 'stage.move_back', 'md_contact.view',
-      'task.read', 'message.view',
-    ],
-  },
-  {
-    id: 'field', label: 'Field & collection staff',
-    description: 'Works the tasks assigned to them: deliveries, collections, visits, with proof photos and check-in.',
-    permissions: ['task.work'],
-  },
-  {
-    id: 'viewer', label: 'Viewer',
-    description: 'Read-only across the whole system.',
-    permissions: ['deal.read', 'quote.read', 'money.read', 'document.read', 'report.view'],
-  },
-  {
-    id: 'custom', label: 'Custom',
-    description: 'Start from nothing and tick exactly what this person needs.',
-    permissions: [],
-  },
-]
 
 /* ---- Sales confirmation (T-006) ---------------------------------------------- */
 
