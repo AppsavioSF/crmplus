@@ -8,6 +8,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthProvider'
+import { managesTaskType } from '../../lib/taskAccess'
 import { Loading } from '../../components/Loading'
 import { CappedTableWrap } from '../../components/CappedTableWrap'
 import { DeleteConfirmDialog } from '../../components/ConfirmDialog'
@@ -68,7 +69,7 @@ const daysBetween = (from: string, to: string) => Math.max(0, Math.round((Date.p
 /** `createRequest` is bumped by the Tasks page's "+ New cheque" button. */
 export function ChequeQueue({ createRequest = 0 }: { createRequest?: number } = {}) {
   const { me, can } = useAuth()
-  const canManage = can('task.manage')
+  const canManage = managesTaskType(can, 'cheque_collection')
   const canWork = can('task.work')
   const names = useProfileNameMap()
   const today = todayIST()

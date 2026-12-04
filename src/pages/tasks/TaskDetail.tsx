@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthProvider'
+import { managesTaskType } from '../../lib/taskAccess'
 import { Modal } from '../../components/Modal'
 import { Field } from '../../components/PartyForms'
 import { StatusPill } from '../../components/StatusPill'
@@ -223,7 +224,7 @@ export function TaskDetail({
 
   const type = task ? types.find((t) => t.key === task.task_type) : undefined
   const typeLabel = type?.label ?? (task ? prettyKey(task.task_type) : '')
-  const canManage = can('task.manage')
+  const canManage = managesTaskType(can, task?.task_type)
   const mine = Boolean(task && me && (task.assigned_to === me.id || task.accounts_staff_id === me.id))
   const canAct = canManage || (can('task.work') && mine)
   const open = task ? isOpen(task.status) : false

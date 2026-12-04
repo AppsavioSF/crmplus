@@ -324,7 +324,7 @@ export default function Deals() {
       label: 'Delete',
       tone: 'danger',
       onSelect: () => { setDeleteError(null); setDeleting(x) },
-      disabledReason: !canCreate ? 'You need the "Create deals" permission.' : x.sales_confirmation_id ? 'This deal has a Sales Confirmation, so it cannot be deleted.' : x.status !== 'new_deal' ? 'Only a Draft deal can be deleted.' : null,
+      disabledReason: !can('deal.delete') ? 'Your role can\'t delete deals.' : x.sales_confirmation_id ? 'This deal has a Sales Confirmation, so it cannot be deleted.' : x.status !== 'new_deal' ? 'Only a Draft deal can be deleted.' : null,
     })
     return items
   }
@@ -404,7 +404,7 @@ export default function Deals() {
           <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
             <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : `${shown.length} shown`}
           </button>
-          {canCreate && chosen > 0 && (
+          {can('deal.delete') && chosen > 0 && (
             <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
           )}
           {/* the board puts its Columns button here */}

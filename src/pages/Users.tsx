@@ -270,6 +270,8 @@ function UserDrawer({ editing, roles, catalogue, onClose, onSaved, onError }: Dr
         user_id: existing.id,
       })
       setResetPasswordValue(result.initial_password)
+      // written to the audit log (an older database without the function just skips it)
+      await supabase.rpc('log_password_reset', { p_user: existing.id })
     } catch (caught) {
       onError(errText(caught, 'Could not reset the password'))
     } finally {

@@ -132,7 +132,7 @@ export default function Dashboard() {
     }
     if (C && C.cheques.count > 0) attention.push({ key: 'chq', icon: 'cheque', tone: C.cheques.older_than_3_days > 0 ? 'red' : 'amber', n: count(C.cheques.count), label: `cheque${C.cheques.count === 1 ? '' : 's'} to deposit (${inrShort(C.cheques.amount)})`, to: '/tasks?view=cheques' })
     if (C && C.overdue > 0) attention.push({ key: 'due', icon: 'collection', tone: 'red', n: inrShort(C.overdue), label: 'collection overdue', to: '/collection-dashboard' })
-    if (D && D.commission_pending.count > 0) attention.push({ key: 'bill', icon: 'billing', tone: D.commission_pending.older_than_7_days > 0 ? 'red' : 'purple', n: count(D.commission_pending.count), label: `commission bill${D.commission_pending.count === 1 ? '' : 's'} to raise (${inrShort(D.commission_pending.amount)})`, to: '/pending-commission-bills' })
+    if (D && (can('commission.read') || can('commission.manage')) && D.commission_pending.count > 0) attention.push({ key: 'bill', icon: 'billing', tone: D.commission_pending.older_than_7_days > 0 ? 'red' : 'purple', n: count(D.commission_pending.count), label: `commission bill${D.commission_pending.count === 1 ? '' : 's'} to raise (${inrShort(D.commission_pending.amount)})`, to: '/pending-commission-bills' })
     if (D && D.overdue > 0) attention.push({ key: 'disp', icon: 'dispatch', tone: 'amber', n: count(D.overdue), label: `dispatch${D.overdue === 1 ? '' : 'es'} past the date`, to: '/pending-dispatches' })
     if (P && P.confirmations_older_7_days > 0) attention.push({ key: 'conf', icon: 'confirm', tone: 'amber', n: count(P.confirmations_older_7_days), label: 'deals waiting over 7 days for a confirmation', to: '/deals' })
     if (L && L.overdue_follow_up > 0) attention.push({ key: 'lead', icon: 'leads', tone: 'amber', n: count(L.overdue_follow_up), label: `lead follow-up${L.overdue_follow_up === 1 ? '' : 's'} overdue`, to: '/leads' })
@@ -249,7 +249,7 @@ export default function Dashboard() {
           <KpiCard i={k++} icon="cheque" tone="pink" title="Cheques to deposit" value={C.cheques.count} format={count} motion={motion} to="/tasks?view=cheques"
             sub={<>{inrShort(C.cheques.amount)}{C.cheques.count > 0 && <> · oldest {C.cheques.oldest_days} day{C.cheques.oldest_days === 1 ? '' : 's'}</>}</>} />
         )}
-        {D && (
+        {D && (can('commission.read') || can('commission.manage')) && (
           <KpiCard i={k++} icon="billing" tone="purple" title="Commission bills to raise" value={D.commission_pending.count} format={count} motion={motion} to="/pending-commission-bills"
             sub={<>{inrShort(D.commission_pending.amount)}{D.commission_pending.older_than_7_days > 0 && <span className="delta down"> · {D.commission_pending.older_than_7_days} over 7 days</span>}</>} />
         )}

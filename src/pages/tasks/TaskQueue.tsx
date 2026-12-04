@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import type { Task, TaskPriority, TaskStatus } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
+import { managesTaskType } from '../../lib/taskAccess'
 import { Loading } from '../../components/Loading'
 import { CappedTableWrap } from '../../components/CappedTableWrap'
 import { GridPager, GridToolbar, usePaging } from '../../components/GridKit'
@@ -210,12 +211,11 @@ export function TaskQueue({
   createRequest?: number
 }) {
   const { me, can } = useAuth()
-  const canManage = can('task.manage')
+  const board = view.key === 'cheques' ? undefined : boardFor(view.key)
+  const canManage = managesTaskType(can, view.key === 'cheques' ? 'cheque_collection' : board?.taskType)
   const canWork = can('task.work')
   const canCreate = canManage || canWork
   const myId = me?.id ?? null
-
-  const board = view.key === 'cheques' ? undefined : boardFor(view.key)
   const names = useProfileNameMap()
   const people = useProfileOptions()
   const types = useTaskTypes()

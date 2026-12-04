@@ -22,6 +22,8 @@ interface NavItem {
   permission?: string
   /** Shown when the user holds at least one of these. */
   anyOf?: string[]
+  /** Only these roles see it (Admin always does). Used for the per-role dashboards. */
+  roles?: string[]
   soon?: boolean
 }
 
@@ -89,11 +91,11 @@ const NAV: NavSection[] = [
     id: 'crm',
     heading: 'CRM',
     items: [
-      { to: '/leads', label: 'Leads', icon: I.leads, anyOf: ['lead.manage', 'lead.qualify'] },
+      { to: '/leads', label: 'Leads', icon: I.leads, anyOf: ['lead.manage', 'lead.qualify', 'lead.read'] },
       { to: '/deals', label: 'Deals', icon: I.deals, permission: 'deal.read' },
       { to: '/sales-confirmations', label: 'Sales Confirmation', icon: I.sc, anyOf: ['sc.read', 'sc.manage'] },
       { to: '/orders', label: 'Dispatch and Billing', icon: I.dispatch, anyOf: ORDER },
-      { to: '/commission-invoices', label: 'Commission Invoices', icon: I.bill, anyOf: ORDER },
+      { to: '/commission-invoices', label: 'Commission Invoices', icon: I.bill, anyOf: ['commission.read', 'commission.manage'] },
     ],
   },
   {
@@ -115,9 +117,9 @@ const NAV: NavSection[] = [
     heading: 'Dashboards',
     items: [
       { to: '/', label: 'Overview', icon: I.chart },
-      { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, anyOf: ['lead.manage', 'lead.qualify', 'deal.read', ...ORDER] },
-      { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, anyOf: ORDER },
-      { to: '/collection-dashboard', label: 'Collection', icon: I.cash, anyOf: ORDER },
+      { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, anyOf: ['lead.manage', 'lead.qualify', 'deal.read', ...ORDER], roles: ['manager', 'sales', 'readonly'] },
+      { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, anyOf: ORDER, roles: ['manager', 'dispatch', 'billing', 'readonly'] },
+      { to: '/collection-dashboard', label: 'Collection', icon: I.cash, anyOf: ORDER, roles: ['manager', 'billing', 'readonly'] },
       { to: '/staff-performance', label: 'Staff performance', icon: I.chart, permission: 'report.view' },
     ],
   },
@@ -178,7 +180,7 @@ export function AppShell() {
     navigate('/login', { replace: true })
   }
 
-  const allowed = (item: NavItem) => (!item.permission || can(item.permission)) && (!item.anyOf || canAny(...item.anyOf))
+  const allowed = (item: NavItem) => (!item.permission || can(item.permission)) && (!item.anyOf || canAny(...item.anyOf)) && (!item.roles || !!me?.is_admin || item.roles.includes(me?.role ?? ''))
   const isHere = (to: string) => {
     if (to === '/') return location.pathname === '/'
     const [path, query] = to.split('?')

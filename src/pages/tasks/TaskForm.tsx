@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { PaymentMode, Task, TaskDetails, TaskPriority } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
+import { managesTaskType } from '../../lib/taskAccess'
 import { Modal } from '../../components/Modal'
 import { Field } from '../../components/PartyForms'
 import { pushToast } from '../../components/Toast'
@@ -160,7 +161,7 @@ export function TaskForm({
   onSaved: (task: Task) => void
 }) {
   const { me, can } = useAuth()
-  const canManage = can('task.manage')
+  const canManage = managesTaskType(can, task?.task_type ?? defaultType)
   const canWork = can('task.work')
   const myId = me?.id ?? ''
   const editing = Boolean(task)

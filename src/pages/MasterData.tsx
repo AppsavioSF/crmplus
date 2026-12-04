@@ -42,7 +42,7 @@ export const REGISTERS: Register[] = [
     title: 'Business Units',
     purpose: 'The companies the agency trades through, with GST, state, phones and bank accounts.',
     Component: Companies,
-    anyOf: [],
+    anyOf: ['deal.read', 'settings.manage'],
   },
   {
     key: 'buyers-suppliers',

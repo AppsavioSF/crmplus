@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthProvider'
+import { managesTaskType } from '../../lib/taskAccess'
 import { Modal } from '../../components/Modal'
 import { Field } from '../../components/PartyForms'
 import { ProofUpload } from '../../components/ProofUpload'
@@ -47,7 +48,7 @@ export function ChequeForm({
   onSaved: () => void
 }) {
   const { me, can } = useAuth()
-  const canManage = can('task.manage')
+  const canManage = managesTaskType(can, 'cheque_collection')
   const buyers = useBuyerOptions()
   const orders = useOrderOptions()
   const people = useProfileOptions()

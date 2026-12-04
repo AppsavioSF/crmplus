@@ -223,7 +223,7 @@ export default function Counts() {
 
       <ListTools
         plural="counts"
-        canDelete={canManage}
+        canDelete={can('master.delete')}
         selectedCount={selection.chosen.length}
         busy={busy}
         onDelete={deleteSelected}
@@ -295,7 +295,7 @@ export default function Counts() {
                       label={r.display_name}
                       actions={[
                         { label: 'Edit', onSelect: () => (canManage ? setEditing({ mode: 'edit', row: r }) : setViewing(r)) },
-                        { label: 'Delete', tone: 'danger', onSelect: () => { setDelErr(null); setDeleting(r) }, disabledReason: canManage ? null : 'Needs “Add and edit article”' },
+                        { label: 'Delete', tone: 'danger', onSelect: () => { setDelErr(null); setDeleting(r) }, disabledReason: can('master.delete') ? null : 'Your role can\'t delete counts.' },
                       ]}
                     />
                   </td>
@@ -353,6 +353,7 @@ function CountDrawer({
   onDone: (message: string, kind?: 'ok' | 'bad') => void | Promise<void>
   onError: (message: string) => void
 }) {
+  const canDelete = useAuth().can('master.delete')
   const opened = editing.mode === 'edit' ? editing.row : null
   const existing = opened
   const [form, setForm] = useState<FormState>(opened ? toForm(opened) : BLANK)
@@ -539,7 +540,7 @@ function CountDrawer({
         <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>
           Cancel
         </button>
-        {opened && <DeleteControl label="Delete this count" name={opened.display_name} busy={busy} onConfirm={() => void remove()} />}
+        {opened && canDelete && <DeleteControl label="Delete this count" name={opened.display_name} busy={busy} onConfirm={() => void remove()} />}
       </div>
     </Drawer>
   )

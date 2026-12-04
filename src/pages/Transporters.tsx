@@ -300,7 +300,7 @@ export default function Transporters() {
 
       <ListTools
         plural="transporters"
-        canDelete={canManage}
+        canDelete={can('master.delete')}
         selectedCount={selection.chosen.length}
         busy={busy}
         onDelete={deleteSelected}
@@ -392,7 +392,7 @@ export default function Transporters() {
                         { label: 'Edit', onSelect: () => (canManage ? setEditing(x) : setViewing(x)) },
                         { label: 'Documents', onSelect: () => setDocsFor(x) },
                         { label: x.is_active ? 'Mark inactive' : 'Mark active', onSelect: () => void toggleActive(x), disabledReason: canManage ? null : 'Needs “Add and edit transporters”' },
-                        { label: 'Delete', tone: 'danger', onSelect: () => { setDelErr(null); setDeleting(x) }, disabledReason: canManage ? null : 'Needs “Add and edit transporters”' },
+                        { label: 'Delete', tone: 'danger', onSelect: () => { setDelErr(null); setDeleting(x) }, disabledReason: can('master.delete') ? null : 'Your role can\'t delete transporters.' },
                       ]}
                     />
                   </td>
@@ -466,6 +466,7 @@ function TransporterDrawer({
   onClose: () => void
   onDone: (message: string) => void | Promise<void>
 }) {
+  const canDelete = useAuth().can('master.delete')
   const canManage = canManageRecords && !viewOnly
   const [files, setFiles] = useState<File[]>([])
   const row = existing
@@ -688,7 +689,7 @@ function TransporterDrawer({
           <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          {existing && <DeleteControl label="Delete" name={existing.name} busy={busy} onConfirm={() => void remove()} />}
+          {existing && canManage && canDelete && <DeleteControl label="Delete" name={existing.name} busy={busy} onConfirm={() => void remove()} />}
         </div>
       )}
     </Drawer>

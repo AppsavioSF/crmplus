@@ -315,7 +315,7 @@ export default function SalesConfirmations() {
       label: 'Delete',
       tone: 'danger',
       onSelect: () => { setRowError(null); setDeleting(x) },
-      disabledReason: !canManage ? 'You need the "Create, edit and send sales confirmations" permission.' : x.status !== 'draft' ? 'Only an incomplete draft can be deleted.' : null,
+      disabledReason: !can('sc.delete') ? 'Your role can\'t delete sales confirmations.' : x.status !== 'draft' ? 'Only an incomplete draft can be deleted.' : null,
     })
     return list
   }
@@ -436,7 +436,7 @@ export default function SalesConfirmations() {
           {canManage && chosen > 0 && (
             <button className="btn primary" type="button" onClick={() => setBulk(true)}>Send {chosen} selected</button>
           )}
-          {canManage && chosen > 0 && (
+          {can('sc.delete') && chosen > 0 && (
             <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
           )}
           {/* the board puts its Columns button here */}
