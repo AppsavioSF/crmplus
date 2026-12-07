@@ -4,7 +4,7 @@
  *  words, round off, the terms, bank details and the signature row. jsPDF is loaded only when a PDF is made. */
 import type { jsPDF } from 'jspdf'
 import {
-  BILL_TERMS, BILL_TERMS_HEADING, BILL_TITLE, amountInWords, invoiceRateSuffix, money, qtyText, quantityHeading,
+  BILL_TERMS, BILL_TERMS_HEADING, BILL_TITLE, amountInWords, invoiceRateSuffix, money, pdfSafe, qtyText, quantityHeading,
 } from './commissionInvoice'
 import type { CommissionInvoiceRow, CommissionLineRow } from './commissionInvoice'
 
@@ -83,7 +83,7 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
   doc.text(party.name, L + PAD, y); y += 5
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9)
   for (const t of wrap(party.address ?? '', R - L - 2 * PAD)) { if (t) { doc.text(t, L + PAD, y); y += 4.2 } }
-  if (inv.party_note) { for (const t of wrap(inv.party_note, R - L - 2 * PAD)) { need(5); doc.text(t, L + PAD, y); y += 4.2 } }
+  if (inv.party_note) { for (const t of wrap(pdfSafe(inv.party_note), R - L - 2 * PAD)) { need(5); doc.text(t, L + PAD, y); y += 4.2 } }
   y += 3
 
   // ---- the commission line
@@ -178,6 +178,9 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
   y += words.length * 4.6 + 2
   doc.setFont('helvetica', 'normal')
   doc.text(`Round Off : ${inv.round_off ? money(inv.round_off) : '0'}`, L + PAD, y)
+  // TDS is recorded and printed; it is not taken off the net
+  const tds = Number(inv.tds_amount ?? 0)
+  if (tds) { y += 4.6; doc.text(`TDS : ${money(tds)}`, L + PAD, y) }
   y += 8
 
   // ---- terms (left) and bank details (right)

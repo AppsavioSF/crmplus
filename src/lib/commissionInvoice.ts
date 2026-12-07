@@ -203,6 +203,41 @@ export function amountInWords(amount: number): string {
   return `${wholeInWords(rupees)} Rupees${paise ? ` and ${below100(paise)} Paise` : ''} Only`
 }
 
+/** Largest Add / Deduct / TDS the form accepts, the largest manual rate for KG and BAG, and the largest percentage. */
+export const MAX_AMOUNT = 99999999.99
+export const MAX_RATE = 999999.99
+export const MAX_PCT = 100
+
+/** True when a typed number has more than 2 decimals (10.456), allowing for floating-point noise. */
+export const hasMoreThan2Decimals = (n: number): boolean => Math.abs(Math.round(n * 100) - n * 100) > 1e-6
+
+/** The bill is drawn with the built-in PDF font, which only knows Latin letters. The rupee sign prints as "Rs." and typographic
+ *  quotes and dashes as their plain forms; anything else (Hindi letters, for instance) would print as garbage. */
+export function pdfSafe(text: string): string {
+  return text
+    .replace(/₹/g, 'Rs.')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, '-')
+    .replace(/…/g, '...')
+    .replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '?')
+}
+
+/** The characters of a text that the bill cannot print (after the harmless swaps of pdfSafe), once each. */
+export function unprintableChars(text: string): string[] {
+  const swapped = text.replace(/₹/g, '').replace(/[‘’“”–—…]/g, '')
+  return [...new Set([...swapped].filter((c) => /[^\n\r\t\x20-\x7E\xA0-\xFF]/.test(c)))]
+}
+
+/** "Total Bags" for bags (or mixed units); "Total Quantity (KG)" when every ticked line is in one other unit. */
+export function totalQuantityLabel(lines: { uom: string | null }[]): string {
+  const units = [...new Set(lines.map((l) => (l.uom ?? '').toUpperCase()).filter(Boolean))]
+  if (units.length !== 1) return 'Total Bags'
+  const u = units[0] ?? ''
+  if (u === 'BAGS' || u === 'BAG') return 'Total Bags'
+  return `Total Quantity (${u === 'KG' ? 'KG' : u === 'TONS' ? 'Tons' : u.charAt(0) + u.slice(1).toLowerCase()})`
+}
+
 /** monday's static wording on the bill. */
 export const BILL_TITLE = 'BROKERAGE BILL'
 export const BILL_TERMS_HEADING = 'Terms and conditions on commission bills'

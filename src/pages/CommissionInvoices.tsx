@@ -30,7 +30,8 @@ import { useProfileNames } from '../components/PartyExtras'
 import { COMM_BASES, commTerms } from '../lib/deals'
 import { buildCommissionInvoicePdf, type BillParty, type BillUnit } from '../lib/commissionInvoicePdf'
 import {
-  INVOICE_STATUSES, PARTY_TYPES, PAYMENT_MODES, PAYMENT_STATES, amountInWords, modeLabel, money, partyLabel, paymentState, qtyText, statusInfo,
+  INVOICE_STATUSES, MAX_AMOUNT, MAX_PCT, MAX_RATE, PARTY_TYPES, PAYMENT_MODES, PAYMENT_STATES, amountInWords, hasMoreThan2Decimals, modeLabel, money,
+  partyLabel, paymentState, qtyText, statusInfo, totalQuantityLabel, unprintableChars,
   type BillableParty, type CandidateLine, type CommissionInvoiceRow, type CommissionLineRow, type CommissionPaymentRow, type InvoiceStatus, type PartyType,
 } from '../lib/commissionInvoice'
 
@@ -170,8 +171,8 @@ export default function CommissionInvoices() {
       }
       if (!q) return true
       const text = [
-        x.invoice_no, x.invoice_date, partyLabel(x.party_type), partyName(x, refs), refs.companies.find((c) => c.id === x.company_id)?.name,
-        x.period_from, x.period_to, x.net_amount, x.commission_total, x.remarks, x.party_note, x.document_no, x.status, x.is_legacy ? 'legacy one per order' : '', modeLabel(x.payment_mode), x.payment_pending,
+        x.invoice_no, x.invoice_date, formatDate(x.invoice_date), partyLabel(x.party_type), partyName(x, refs), refs.companies.find((c) => c.id === x.company_id)?.name,
+        x.period_from, x.period_to, x.period_from ? formatDate(x.period_from) : '', x.period_to ? formatDate(x.period_to) : '', x.net_amount, x.commission_total, x.remarks, x.party_note, x.document_no, x.status, x.is_legacy ? 'legacy one per order' : '', modeLabel(x.payment_mode), x.payment_pending,
       ].join(' ')
       return searchKey(text).includes(q)
     })
@@ -263,6 +264,16 @@ export default function CommissionInvoices() {
       person: x.created_by ? people[x.created_by] ?? '' : '', status: statusInfo(x.status).label, text: x.party_note ?? '', remarks: x.remarks ?? '', cancel_reason: x.cancel_reason ?? '',
     }))
     downloadCSV(`commission-invoices-${todayIST()}.csv`, toCSV(CSV_COLUMNS, list))
+  }
+
+  // the menu entry is hidden for these roles; someone who types the address gets a plain answer, not an empty register
+  if (!canManage && !can('commission.read')) {
+    return (
+      <div className="card pad narrow-card">
+        <h2 className="card-title">Commission invoices are not available to you</h2>
+        <p className="muted">Your role cannot see commission invoices. An administrator can grant it under Users &amp; permissions.</p>
+      </div>
+    )
   }
 
   if (!rows) return <Loading label="Loading commission invoices" />
@@ -805,19 +816,43 @@ function NewInvoice({ refs, onClose, onCreated }: {
   const addN = num(add) ?? 0
   const deductN = num(deduct) ?? 0
   const net = total + addN - deductN
+  const lostChars = unprintableChars(note)
+
+  // an old error message goes as soon as anything on the form changes
+  useEffect(() => { setFormErr(null) }, [companyId, partyType, partyId, from, to, invDate, basis, rate, picked, add, deduct, tds, roundOff, note, remarks, docNo])
 
   const errors: Record<string, string> = {}
+  if (!invDate) errors.date = 'The invoice date is required.'
+  else if (invDate > todayIST()) errors.date = 'The invoice date cannot be in the future.'
   if (!companyId) errors.company = 'Choose a Business Unit.'
   if (!partyType) errors.type = 'Choose Buyer or Supplier.'
-  if (!partyId) errors.party = `Choose the ${partyType === 'supplier' ? 'supplier' : 'buyer'}.`
+  if (!partyId) errors.party = !partyType ? 'Choose the party type first.' : `Choose the ${partyType === 'supplier' ? 'supplier' : 'buyer'}.`
   if (!from) errors.from = 'Invoice From date is required.'
   if (!to) errors.to = 'Invoice To date is required.'
   if (from && to && from > to) errors.to = 'The To date cannot be before the From date.'
   if (!overrideOk) errors.rate = basis === '' ? 'Choose the commission type too, or clear the value.' : 'Give a commission value of 0 or more.'
-  if (add.trim() !== '' && (num(add) === null || addN < 0)) errors.add = 'Add must be 0 or more.'
-  if (deduct.trim() !== '' && (num(deduct) === null || deductN < 0)) errors.deduct = 'Deduct must be 0 or more.'
-  if (tds.trim() !== '' && (num(tds) === null || (num(tds) ?? 0) < 0)) errors.tds = 'TDS must be 0 or more.'
-  if (roundOff.trim() !== '' && num(roundOff) === null) errors.round = 'Round Off must be a number.'
+  else if (basis !== '' && rateNum !== null) {
+    if (hasMoreThan2Decimals(rateNum) && basis !== 'pct') errors.rate = 'At most 2 decimals.'
+    else if (basis === 'pct' && rateNum > MAX_PCT) errors.rate = `A percentage cannot be more than ${MAX_PCT}.`
+    else if (basis !== 'pct' && rateNum > MAX_RATE) errors.rate = `The value cannot be more than ${money(MAX_RATE)}.`
+  }
+  // amounts: 0 or more, at most 2 decimals, within the largest amount the bill can hold
+  const amountError = (label: string, text: string, n: number | null, allowNegative = false): string | undefined => {
+    if (text.trim() === '') return undefined
+    if (n === null) return allowNegative ? `${label} must be a number.` : `${label} must be 0 or more.`
+    if (!allowNegative && n < 0) return `${label} must be 0 or more.`
+    if (hasMoreThan2Decimals(n)) return 'At most 2 decimals.'
+    if (Math.abs(n) > MAX_AMOUNT) return `${label} cannot be more than ${money(MAX_AMOUNT)}.`
+    return undefined
+  }
+  const eAdd = amountError('Add', add, num(add))
+  const eDeduct = amountError('Deduct', deduct, num(deduct))
+  const eTds = amountError('TDS', tds, num(tds))
+  const eRound = amountError('Round Off', roundOff, num(roundOff), true)
+  if (eAdd) errors.add = eAdd
+  if (eDeduct) errors.deduct = eDeduct
+  if (eTds) errors.tds = eTds
+  if (eRound) errors.round = eRound
   const show = (k: string) => (submitted ? errors[k] : undefined)
 
   function toggle(id: string) {
@@ -904,7 +939,7 @@ function NewInvoice({ refs, onClose, onCreated }: {
       {draft && <PdfPreview title="Preview · draft invoice" filename="commission_invoice_draft.pdf" blob={draft.blob} problem={draft.problem} onClose={() => setDraft(null)} />}
       <ErrorBanner message={formErr} />
       <div className="form-grid">
-        <Field id="ci-date" label="Date" required><input id="ci-date" type="date" value={invDate} onChange={(e) => setInvDate(e.target.value)} /></Field>
+        <Field id="ci-date" label="Date" required error={show('date')}><input id="ci-date" type="date" value={invDate} max={todayIST()} onChange={(e) => setInvDate(e.target.value)} /></Field>
         <Field id="ci-from" label="Invoice From Date" required error={show('from')}><input id="ci-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field id="ci-to" label="Invoice To Date" required error={show('to')}><input id="ci-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         <Field id="ci-type" label="Party Type" required error={show('type')}>
@@ -919,7 +954,7 @@ function NewInvoice({ refs, onClose, onCreated }: {
             {refs.companies.filter((c) => c.is_active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
-        <Field id="ci-party" label={partyType === 'supplier' ? 'Supplier' : partyType === 'buyer' ? 'Buyer' : 'Company'} required error={show('party')}>
+        <Field id="ci-party" label={partyType === 'supplier' ? 'Supplier' : partyType === 'buyer' ? 'Buyer' : 'Party'} required error={show('party')}>
           <select id="ci-party" value={partyId} disabled={!partyType || !companyId} onChange={(e) => setPartyId(e.target.value)}>
             <option value="">{!partyType ? 'Choose the party type first' : !companyId ? 'Choose the Business Unit first' : partyOpts === null ? 'Loading…' : partyOpts.length === 0 ? 'Nothing left to bill' : `Select ${partyLabel(partyType)}`}</option>
             {(partyOpts ?? []).map((p) => <option key={p.party_id} value={p.party_id}>{p.party_name} ({p.lines} line{p.lines === 1 ? '' : 's'})</option>)}
@@ -939,7 +974,13 @@ function NewInvoice({ refs, onClose, onCreated }: {
         <Field id="ci-rate" label="Commission Value (manual)" error={show('rate')}>
           <input id="ci-rate" inputMode="decimal" value={rate} placeholder="Enter Commission Value" onChange={(e) => setRate(e.target.value)} />
         </Field>
-        <Field id="ci-note" label="Text" hint="Printed under the party's address.">
+        <Field
+          id="ci-note"
+          label="Text"
+          hint={lostChars.length > 0
+            ? `The bill is printed in English letters only. ${lostChars.slice(0, 6).join(' ')} will print as "?". Write it in English, or leave it out.`
+            : "Printed under the party's address."}
+        >
           <textarea id="ci-note" rows={2} value={note} placeholder="Enter Text" onChange={(e) => setNote(e.target.value)} />
         </Field>
       </div>
@@ -986,7 +1027,7 @@ function NewInvoice({ refs, onClose, onCreated }: {
             <Field id="ci-deduct" label="Deduct" error={show('deduct')}><input id="ci-deduct" inputMode="decimal" value={deduct} placeholder="0" onChange={(e) => setDeduct(e.target.value)} /></Field>
             <ReadOnly label="Total" value={money(total)} />
             <ReadOnly label="Net Amount" value={money(net)} />
-            <ReadOnly label="Total Bags" value={qtyText(bags)} />
+            <ReadOnly label={totalQuantityLabel(chosen)} value={qtyText(bags)} />
             <Field id="ci-tds" label="TDS" hint="Recorded and printed; not taken off the net." error={show('tds')}><input id="ci-tds" inputMode="decimal" value={tds} placeholder="0" onChange={(e) => setTds(e.target.value)} /></Field>
             <Field id="ci-round" label="Round Off" error={show('round')}><input id="ci-round" inputMode="decimal" value={roundOff} placeholder="0" onChange={(e) => setRoundOff(e.target.value)} /></Field>
             <Field id="ci-docno" label="Document No"><input id="ci-docno" value={docNo} placeholder="Enter Document No" onChange={(e) => setDocNo(e.target.value)} /></Field>
