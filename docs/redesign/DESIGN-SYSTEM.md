@@ -1,7 +1,7 @@
 # Design system: Salt and pepper (redesign phases 1 to 8)
 
 Palette chosen by you: white `#FFFFFF`, light grey `#D4D4D4`, mid grey `#B3B3B3`, pepper `#2B2B2B`. Review page: `/design` (signed in; reads no data).
-Theme: account menu > Theme (Light / Dark / System) and Row density (Comfortable / Compact), both kept in the browser.
+Theme: account menu > Theme (Light / Dark / System) kept in the browser. Row density is always Compact (no switch).
 
 ## How the palette is used
 | Token | Light | Dark | Use |
@@ -21,8 +21,8 @@ Two greys (`#F5F5F5`, `#EDEDED`) and the muted state colours are additions to yo
 | File | What |
 |---|---|
 | `src/styles/tokens.css` | all colour, type, space, radius, shadow and motion tokens (light, dark, no-script fallback) |
-| `src/theme/ThemeProvider.tsx` | theme and density choice, Light/Dark/System and Comfortable/Compact switches |
-| `index.html` | inline script applying theme and density before first paint |
+| `src/theme/ThemeProvider.tsx` | theme choice, Light/Dark/System switch |
+| `index.html` | inline script applying the theme before first paint; sets data-density="compact" on <html> |
 | `src/index.css` | component and page styles (second slate palette, `--primary-bg`, `--tone-*` blocks removed) |
 | `src/styles/shell.css` | app frame: sidebar, icon rail, phone menu, bottom bar, top bar, breadcrumb, command palette, skip link |
 | `src/styles/ui.css`, `src/ui/*` | the component layer: Button, Badge, StatusLabel, Card, PageHeader, EmptyState, Skeleton, Stat, Segmented, ErrorBoundary, `useFocusTrap`, `useTableA11y` |
@@ -35,7 +35,7 @@ Two greys (`#F5F5F5`, `#EDEDED`) and the muted state colours are additions to yo
 | P1 Foundations | tokens, self-hosted Inter (no Google Fonts), theme provider and switch, restyled buttons, fields, tables, chips, alerts, status pills (soft tint plus dot), uppercase micro-labels removed, `/design` page |
 | P2 Shell | menu regrouped by job (Home, Sales, Operations, Work, Finance, Reports, Master data, Administration; Transport Invoice and Transporter Type Details moved out of Administration; "My tasks" added); collapsible icon rail; phone menu and bottom bar; breadcrumb; Ctrl+K palette (screens, deals, SCs, leads, dispatch orders, commission invoices, buyers, suppliers); sign-in side panel in pepper |
 | P3 Dashboard | 3D icons recoloured to graphite and silver, with muted green / amber / red only where colour means something; charts use the token palette |
-| P4 Data screens | one heading rhythm, Master data and Tasks screens aligned with the rest, density toggle, ErrorBoundary around every screen, `src/ui` layer |
+| P4 Data screens | one heading rhythm, Master data and Tasks screens aligned with the rest, compact density, ErrorBoundary around every screen, `src/ui` layer |
 | P5 Forms and access | "Creation Form" titles became "New buyer or supplier", "New business unit", "New commission invoice"; Drawer focus trap and focus restore; `scope="col"` on all column headings; skip link; form grids no longer overflow on phones |
 | P6 Phone and field | bottom bar, overlay menu, larger touch targets on touch screens, "My tasks" layout fixed, forms fit 375 px |
 | P7 Documents | `pdfTheme.ts`; the Brokerage Bill uses it (heading band `#D4D4D4`, watermark `#B3B3B3`, text pepper). Other letters and bills unchanged (see PDF-DESIGN.md) |

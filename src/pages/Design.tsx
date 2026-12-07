@@ -1,4 +1,4 @@
-import { DensitySwitch, ThemeSwitch, useTheme } from '../theme/ThemeProvider'
+import { ThemeSwitch, useTheme } from '../theme/ThemeProvider'
 import { Badge, Button, Card, EmptyState, PageHeader, Segmented, Skeleton, Stat, StatusLabel } from '../ui'
 import { useState } from 'react'
 
@@ -127,7 +127,6 @@ export default function Design() {
         <PageHeader title="Page header" subtitle="A title, one line of help, and the main action on the right." actions={<><Button>Export</Button><Button variant="primary">New deal</Button></>} />
         <div className="ds-row">
           <Segmented<'7' | '30' | '90'> label="Period" value={period} onChange={setPeriod} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]} />
-          <DensitySwitch />
           <Button variant="primary" loading>Saving</Button>
           <Badge>12</Badge><Badge tone="good">Paid</Badge><StatusLabel tone="orange">Part dispatched</StatusLabel>
         </div>

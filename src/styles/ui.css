@@ -37,7 +37,7 @@
 
 .btn .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
 
-/* Row density: Comfortable (default) or Compact (more rows on screen). Set in the account menu. */
+/* Row density: always Compact (more rows on screen). index.html sets data-density="compact" on <html>; there is no switch. */
 :root[data-density='compact'] td { padding-top: 6px; padding-bottom: 6px; }
 :root[data-density='compact'] th { padding-top: 8px; padding-bottom: 8px; }
 :root[data-density='compact'] .bgroup-table td { padding-top: 5px; padding-bottom: 5px; }

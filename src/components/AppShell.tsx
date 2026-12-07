@@ -14,7 +14,7 @@ import NotificationBell from './NotificationBell'
 import { ToastHost } from './Toast'
 import CommandPalette, { type Screen } from './CommandPalette'
 import { REGISTERS } from '../pages/MasterData'
-import { DensitySwitch, ThemeSwitch } from '../theme/ThemeProvider'
+import { ThemeSwitch } from '../theme/ThemeProvider'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useTableA11y } from '../ui/useTableA11y'
 
@@ -82,10 +82,10 @@ const REGISTER_ICON: Record<string, string> = {
 const TASK = ['task.read', 'task.work', 'task.manage']
 
 const NAV: NavSection[] = [
-  { id: 'home', heading: 'Home', flat: true, items: [{ to: '/', label: 'Overview', icon: I.home }] },
+  { id: 'home', heading: 'Dashboard', flat: true, items: [{ to: '/', label: 'Dashboard', icon: I.home }] },
   {
     id: 'sales',
-    heading: 'Sales',
+    heading: 'CRM',
     items: [
       { to: '/leads', label: 'Leads', icon: I.leads, anyOf: ['lead.manage', 'lead.qualify'] },
       { to: '/deals', label: 'Deals', icon: I.deals, permission: 'deal.read' },
@@ -104,7 +104,7 @@ const NAV: NavSection[] = [
   {
     // monday's Tasks folder: the boards of day-to-day work (order of lib/taskBoards.ts)
     id: 'work',
-    heading: 'Work',
+    heading: 'Tasks',
     items: [
       { to: '/tasks/my', label: 'My tasks', icon: I.task, anyOf: ['task.work', 'task.manage'] },
       { to: '/tasks?view=visits', label: 'Monthly Visit', icon: I.clock, anyOf: TASK },
@@ -253,7 +253,7 @@ export function AppShell() {
   }
 
   const screens: Screen[] = useMemo(
-    () => NAV.flatMap((sec) => sec.items.filter(allowed).map((i) => ({ to: i.to, label: i.label, group: sec.flat ? 'Home' : sec.heading, icon: i.icon }))),
+    () => NAV.flatMap((sec) => sec.items.filter(allowed).map((i) => ({ to: i.to, label: i.label, group: sec.flat ? 'Dashboard' : sec.heading, icon: i.icon }))),
     [allowed],
   )
 
@@ -290,7 +290,7 @@ export function AppShell() {
 
   // The bottom bar on a phone: the four things most people reach for, then the full menu.
   const tabs: { to: string; label: string; icon: string }[] = []
-  tabs.push({ to: '/', label: 'Home', icon: I.home })
+  tabs.push({ to: '/', label: 'Dashboard', icon: I.home })
   if (canAny('task.work', 'task.manage')) tabs.push({ to: '/tasks/my', label: 'My tasks', icon: I.task })
   if (can('deal.read')) tabs.push({ to: '/deals', label: 'Deals', icon: I.deals })
   else if (canAny('lead.manage', 'lead.qualify')) tabs.push({ to: '/leads', label: 'Leads', icon: I.leads })
@@ -426,8 +426,6 @@ function UserMenu({ name, sub, onSignOut }: { name: string; sub: string; onSignO
           <div className="pop-theme">
             <span className="small muted">Theme</span>
             <ThemeSwitch compact />
-            <span className="small muted">Row density</span>
-            <DensitySwitch compact />
           </div>
           <button role="menuitem" type="button" className="pop-item" onClick={onSignOut}>Sign out</button>
         </div>
