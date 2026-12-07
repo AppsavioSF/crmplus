@@ -121,3 +121,6 @@ a.attn-item:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift);
   .kpi-value { font-size: 28px; }
   .funnel li { grid-template-columns: 96px 1fr 70px; }
 }
+
+/* Labels that come from the database (funnel steps) follow the same Capital Every Word style as the rest of the dashboard. */
+.fn-label { text-transform: capitalize; }

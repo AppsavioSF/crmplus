@@ -69,15 +69,15 @@ export function change(now: number, before: number): { pct: number; up: boolean 
 /** The greeting for the India-time hour. */
 export function greeting(now = new Date()): string {
   const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(now))
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  return h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening'
 }
 
 export type PeriodKey = '7' | '30' | '90' | 'month'
 export const PERIODS: { key: PeriodKey; label: string }[] = [
-  { key: '7', label: '7 days' },
-  { key: '30', label: '30 days' },
-  { key: '90', label: '90 days' },
-  { key: 'month', label: 'This month' },
+  { key: '7', label: '7 Days' },
+  { key: '30', label: '30 Days' },
+  { key: '90', label: '90 Days' },
+  { key: 'month', label: 'This Month' },
 ]
 
 /** From / To (YYYY-MM-DD, India time) for a period button. */
