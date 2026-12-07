@@ -23,4 +23,6 @@ Deleted on 7 Dec 2026 (no commit was lost; each pointed at a commit that `main` 
 - From the bundle (works with no network): `git clone C:\crmplus-backups\crmplus-pre-redesign.bundle crmplus-restored`.
 
 ## Where the redesign work is
-The redesign lives on the branch `redesign/ui`, which exists only in the local folder `C:\crmplus\crmplus`. It has not been pushed or merged. It will be merged into `Testing` when you say so. `main` is not touched until you say so.
+The redesign is merged into `Testing` (merge commit `f493a0f`, 7 Dec 2026) together with the commission invoice QA fixes (migration `20261207100000`, run on the live database). The local branches `redesign/ui` and `mdm-master-data` were deleted on 7 Dec 2026 because every commit on them is in `Testing`. `main` is not touched until you say so.
+
+Also offline: `C:\crmplus-backups\testing-6d72336.bundle` is `origin/Testing` as it was just before this merge (`6d72336`, without the redesign or the QA fixes). To go back: `git clone C:\crmplus-backups\testing-6d72336.bundle`, or revert the merge commit `f493a0f` on `Testing`.
