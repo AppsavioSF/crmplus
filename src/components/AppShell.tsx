@@ -1,19 +1,22 @@
-/** The signed-in frame: a sidebar of boards on the left, a top bar with search
- *  and notifications, and the current screen.
+/** The signed-in frame: a sidebar of grouped screens on the left (an icon rail when folded, an overlay menu plus a
+ *  bottom bar on a phone), a top bar with the command palette (Ctrl+K), notifications and the account menu, and the
+ *  current screen.
  *
- *  The sidebar follows the monday.com workspace: the CRM boards first, then
- *  dashboards, master data, the day-to-day task lists, and administration.
- *  Sections collapse, and the choice is remembered in this browser. Items are
- *  filtered by permission, so people only see what they can work on. */
+ *  Screens are grouped by the job they do: Sales, Operations, Work, Finance, Reports, Master data, Administration.
+ *  Sections collapse, and the choice is remembered in this browser. Items are filtered by permission, so people only
+ *  see what they can work on. */
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { supabase } from '../lib/supabase'
 import { BrandMark } from './BrandMark'
 import NotificationBell from './NotificationBell'
 import { ToastHost } from './Toast'
+import CommandPalette, { type Screen } from './CommandPalette'
 import { REGISTERS } from '../pages/MasterData'
+import { ThemeSwitch } from '../theme/ThemeProvider'
+import { ErrorBoundary } from '../ui/ErrorBoundary'
+import { useTableA11y } from '../ui/useTableA11y'
 
 interface NavItem {
   to: string
@@ -33,6 +36,8 @@ interface NavSection {
   items: NavItem[]
   /** Collapsed unless the person opens it (or is on one of its screens). */
   startClosed?: boolean
+  /** One link with no heading (Home). */
+  flat?: boolean
 }
 
 const I = {
@@ -59,6 +64,9 @@ const I = {
   spool: 'M6 5h12M6 19h12M8 5v14M16 5v14M8 9l8 2M8 13l8 2',
   pin: 'M12 21s6-5.5 6-11a6 6 0 1 0-12 0c0 5.5 6 11 6 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
   truck: 'M5 17a2 2 0 1 0 0-.01M17 17a2 2 0 1 0 0-.01M3 17V8h11v9M14 11h4l3 3v3M7 12h4',
+  home: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10',
+  search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14M20 20l-4-4',
+  menu: 'M4 6h16M4 12h16M4 18h16',
 }
 
 const ORDER = ['order.read', 'order.manage']
@@ -76,9 +84,62 @@ const REGISTER_ICON: Record<string, string> = {
 const TASK = ['task.read', 'task.work', 'task.manage']
 
 const NAV: NavSection[] = [
+  { id: 'home', heading: 'Dashboard', flat: true, items: [{ to: '/', label: 'Dashboard', icon: I.home }] },
+  {
+    id: 'sales',
+    heading: 'CRM',
+    items: [
+      { to: '/leads', label: 'Leads', icon: I.leads, anyOf: ['lead.manage', 'lead.qualify', 'lead.read'] },
+      { to: '/deals', label: 'Deals', icon: I.deals, permission: 'deal.read' },
+      { to: '/sales-confirmations', label: 'Sales Confirmation', icon: I.sc, anyOf: ['sc.read', 'sc.manage'] },
+    ],
+  },
+  {
+    id: 'ops',
+    heading: 'Operations',
+    items: [
+      { to: '/orders', label: 'Dispatch and Billing', icon: I.dispatch, anyOf: ORDER },
+      { to: '/transport-invoices', label: 'Transport Invoice', icon: I.truck, anyOf: ORDER },
+      { to: '/transporter-type-details', label: 'Transporter Type Details', icon: I.truck, anyOf: ORDER },
+    ],
+  },
+  {
+    // monday's Tasks folder: the boards of day-to-day work (order of lib/taskBoards.ts)
+    id: 'work',
+    heading: 'Tasks',
+    items: [
+      { to: '/tasks/my', label: 'My tasks', icon: I.task, anyOf: ['task.work', 'task.manage'] },
+      { to: '/tasks?view=visits', label: 'Monthly Visit', icon: I.clock, anyOf: TASK },
+      { to: '/tasks?view=mill', label: 'Mill Invoice Delivery', icon: I.doc, anyOf: TASK },
+      { to: '/tasks?view=freight', label: 'Transport Freight Invoice', icon: I.truck, anyOf: TASK },
+      { to: '/tasks?view=samples', label: 'Sample Delivery', icon: I.factory, anyOf: TASK },
+    ],
+  },
+  {
+    id: 'fin',
+    heading: 'Finance',
+    items: [
+      { to: '/commission-invoices', label: 'Commission Invoices', icon: I.bill, anyOf: ['commission.read', 'commission.manage'] },
+      { to: '/tasks?view=commission', label: 'Commission Invoice Delivery', icon: I.bill, anyOf: TASK },
+      { to: '/tasks?view=payments', label: 'Payment Collection', icon: I.cash, anyOf: TASK },
+      { to: '/tasks?view=cheques', label: 'Cheque Collection', icon: I.cheque, anyOf: TASK },
+      { to: '/collection-dashboard', label: 'Collection', icon: I.cash, anyOf: ORDER, roles: ['manager', 'billing', 'readonly'] },
+    ],
+  },
+  {
+    id: 'reports',
+    heading: 'Reports',
+    startClosed: true,
+    items: [
+      { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, anyOf: ['lead.manage', 'lead.qualify', 'deal.read', ...ORDER], roles: ['manager', 'sales', 'readonly'] },
+      { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, anyOf: ORDER, roles: ['manager', 'dispatch', 'billing', 'readonly'] },
+      { to: '/staff-performance', label: 'Staff performance', icon: I.chart, permission: 'report.view' },
+    ],
+  },
   {
     id: 'mdm',
     heading: 'Master data',
+    startClosed: true,
     // the seven MDM registers, each one a link of its own
     items: REGISTERS.map((r) => ({
       to: `/master-data/${r.key}`,
@@ -88,42 +149,6 @@ const NAV: NavSection[] = [
     })),
   },
   {
-    id: 'crm',
-    heading: 'CRM',
-    items: [
-      { to: '/leads', label: 'Leads', icon: I.leads, anyOf: ['lead.manage', 'lead.qualify', 'lead.read'] },
-      { to: '/deals', label: 'Deals', icon: I.deals, permission: 'deal.read' },
-      { to: '/sales-confirmations', label: 'Sales Confirmation', icon: I.sc, anyOf: ['sc.read', 'sc.manage'] },
-      { to: '/orders', label: 'Dispatch and Billing', icon: I.dispatch, anyOf: ORDER },
-      { to: '/commission-invoices', label: 'Commission Invoices', icon: I.bill, anyOf: ['commission.read', 'commission.manage'] },
-    ],
-  },
-  {
-    // monday's Tasks folder: seven boards of its own, apart from CRM (order of lib/taskBoards.ts).
-    id: 'tasks',
-    heading: 'Tasks',
-    items: [
-      { to: '/tasks?view=visits', label: 'Monthly Visit', icon: I.clock, anyOf: TASK },
-      { to: '/tasks?view=mill', label: 'Mill Invoice Delivery', icon: I.doc, anyOf: TASK },
-      { to: '/tasks?view=commission', label: 'Commission Invoice Delivery', icon: I.bill, anyOf: TASK },
-      { to: '/tasks?view=freight', label: 'Transport Freight Invoice', icon: I.truck, anyOf: TASK },
-      { to: '/tasks?view=samples', label: 'Sample Delivery', icon: I.factory, anyOf: TASK },
-      { to: '/tasks?view=payments', label: 'Payment Collection', icon: I.cash, anyOf: TASK },
-      { to: '/tasks?view=cheques', label: 'Cheque Collection', icon: I.cheque, anyOf: TASK },
-    ],
-  },
-  {
-    id: 'dash',
-    heading: 'Dashboards',
-    items: [
-      { to: '/', label: 'Overview', icon: I.chart },
-      { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, anyOf: ['lead.manage', 'lead.qualify', 'deal.read', ...ORDER], roles: ['manager', 'sales', 'readonly'] },
-      { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, anyOf: ORDER, roles: ['manager', 'dispatch', 'billing', 'readonly'] },
-      { to: '/collection-dashboard', label: 'Collection', icon: I.cash, anyOf: ORDER, roles: ['manager', 'billing', 'readonly'] },
-      { to: '/staff-performance', label: 'Staff performance', icon: I.chart, permission: 'report.view' },
-    ],
-  },
-  {
     id: 'admin',
     heading: 'Administration',
     startClosed: true,
@@ -131,8 +156,6 @@ const NAV: NavSection[] = [
       { to: '/staff-efficiency', label: 'Staff efficiency', icon: I.chart, permission: 'user.manage' },
       { to: '/users', label: 'Users and roles', icon: I.users, permission: 'user.manage' },
       { to: '/audit', label: 'Audit log', icon: I.audit, permission: 'audit.view' },
-      { to: '/transporter-type-details', label: 'Transporter Type Details', icon: I.truck, anyOf: ORDER },
-      { to: '/transport-invoices', label: 'Transport Invoice', icon: I.truck, anyOf: ORDER },
       { to: '/automation-log', label: 'Automation log', icon: I.audit, permission: 'audit.view' },
     ],
   },
@@ -148,11 +171,24 @@ function readOpen(): Record<string, boolean> {
 
 const RAIL_KEY = 'nav.collapsed'
 
+function Icon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+
 export function AppShell() {
   const { me, meta, can, canAny, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [open, setOpen] = useState<Record<string, boolean>>(() => readOpen())
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const contentRef = useRef<HTMLElement>(null)
+  useTableA11y(contentRef)
+  /** The overlay menu on a phone. */
+  const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(RAIL_KEY) === '1'
@@ -175,12 +211,44 @@ export function AppShell() {
     }
   }, [open])
 
+  // Ctrl+K (or Cmd+K) opens the palette from anywhere; "/" does too when no field has the focus.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const typing = /^(input|textarea|select)$/i.test((e.target as HTMLElement | null)?.tagName ?? '') || (e.target as HTMLElement | null)?.isContentEditable
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((o) => !o)
+      } else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        setPaletteOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // The phone menu closes when a screen is chosen, and on Escape.
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [location.pathname, location.search])
+  useEffect(() => {
+    if (!menuOpen) return
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [menuOpen])
+
   async function onSignOut() {
     await signOut()
     navigate('/login', { replace: true })
   }
 
-  const allowed = (item: NavItem) => (!item.permission || can(item.permission)) && (!item.anyOf || canAny(...item.anyOf)) && (!item.roles || !!me?.is_admin || item.roles.includes(me?.role ?? ''))
+  const allowed = useCallback(
+    (item: NavItem) => (!item.permission || can(item.permission)) && (!item.anyOf || canAny(...item.anyOf)) && (!item.roles || !!me?.is_admin || item.roles.includes(me?.role ?? '')),
+    [can, canAny, me?.is_admin, me?.role],
+  )
   const isHere = (to: string) => {
     if (to === '/') return location.pathname === '/'
     const [path, query] = to.split('?')
@@ -188,46 +256,78 @@ export function AppShell() {
     const view = new URLSearchParams(location.search).get('view') ?? (path === '/tasks' ? 'visits' : null)
     return location.pathname === path && view === new URLSearchParams(query).get('view')
   }
+
+  const screens: Screen[] = useMemo(
+    () => NAV.flatMap((sec) => sec.items.filter(allowed).map((i) => ({ to: i.to, label: i.label, group: sec.flat ? 'Dashboard' : sec.heading, icon: i.icon }))),
+    [allowed],
+  )
+
+  // Where the person is, for the breadcrumb: section / screen.
+  const crumb = useMemo(() => {
+    let best: { group: string; label: string; len: number } | null = null
+    for (const sec of NAV) {
+      for (const it of sec.items) {
+        if (!allowed(it)) continue
+        const [path] = it.to.split('?')
+        const here = it.to === '/' ? location.pathname === '/' : it.to.includes('?') ? isHere(it.to) : location.pathname.startsWith(path ?? it.to)
+        if (here && (!best || (path ?? '').length > best.len)) best = { group: sec.flat ? '' : sec.heading, label: it.label, len: (path ?? '').length }
+      }
+    }
+    return best
+  }, [location.pathname, location.search, allowed])
+
   const renderItem = (item: NavItem) => (
     <NavLink
       key={item.to}
       to={item.to}
       end={item.to === '/'}
+      title={collapsed ? item.label : undefined}
       className={({ isActive }) => {
         const active = item.to.includes('?') ? isHere(item.to) : isActive
         return active ? 'nav-item active' : 'nav-item'
       }}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={item.icon} />
-      </svg>
+      <Icon d={item.icon} />
       <span>{item.label}</span>
       {item.soon && <em className="tag">next</em>}
     </NavLink>
   )
 
+  // The bottom bar on a phone: the four things most people reach for, then the full menu.
+  const tabs: { to: string; label: string; icon: string }[] = []
+  tabs.push({ to: '/', label: 'Dashboard', icon: I.home })
+  if (canAny('task.work', 'task.manage')) tabs.push({ to: '/tasks/my', label: 'My tasks', icon: I.task })
+  if (can('deal.read')) tabs.push({ to: '/deals', label: 'Deals', icon: I.deals })
+  else if (canAny('lead.manage', 'lead.qualify')) tabs.push({ to: '/leads', label: 'Leads', icon: I.leads })
+
   return (
-    <div className={collapsed ? 'shell rail-collapsed' : 'shell'}>
-      <aside className="rail">
+    <div className={`shell${collapsed ? ' rail-collapsed' : ''}${menuOpen ? ' menu-open' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to the main content</a>
+      <aside className="rail" id="main-rail" aria-label="Sidebar">
         <div className="rail-brand">
           <BrandMark org={meta?.org} />
           <button
             type="button"
             className="btn ghost rail-toggle"
-            aria-label="Hide the sidebar"
+            aria-label={collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
             aria-expanded={!collapsed}
-            title="Hide the sidebar"
-            onClick={() => setCollapsed(true)}
+            title={collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
+            onClick={() => setCollapsed((c) => !c)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
+            <Icon d={I.menu} />
           </button>
         </div>
         <nav className="nav" aria-label="Main">
           {NAV.map((section) => {
             const items = section.items.filter(allowed)
             if (items.length === 0) return null
+            if (section.flat) {
+              return (
+                <div className="nav-section flat" key={section.id}>
+                  {items.map((item) => renderItem(item))}
+                </div>
+              )
+            }
             const containsHere = items.some((i) => isHere(i.to))
             const isOpen = open[section.id] ?? (!section.startClosed || containsHere)
             return (
@@ -239,36 +339,41 @@ export function AppShell() {
                   onClick={() => setOpen((p) => ({ ...p, [section.id]: !isOpen }))}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true" className={isOpen ? 'chev' : 'chev closed'}><path d="M7 9.5h10L12 16z" /></svg>
-                  {section.heading}
+                  <span className="nav-heading-text">{section.heading}</span>
                 </button>
-                {isOpen && items.map((item) => renderItem(item))}
+                <div className={isOpen ? 'nav-items' : 'nav-items folded'}>{items.map((item) => renderItem(item))}</div>
               </div>
             )
           })}
         </nav>
       </aside>
+      <button type="button" className="rail-backdrop" aria-label="Close the menu" tabIndex={-1} onClick={() => setMenuOpen(false)} />
       <div className="main">
         <header className="topbar">
-          {/* The sidebar's own header holds the toggle; this one appears only while the
-              sidebar is folded away, so there is a way to bring it back. The empty slot
-              stays either way, which keeps the search centred. */}
           <div className="topbar-start">
-            {collapsed && (
-              <button
-                type="button"
-                className="btn ghost rail-toggle"
-                aria-label="Show the sidebar"
-                aria-expanded={false}
-                title="Show the sidebar"
-                onClick={() => setCollapsed(false)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
+            <button
+              type="button"
+              className="btn ghost nav-burger"
+              aria-label="Open the menu"
+              aria-expanded={menuOpen}
+              aria-controls="main-rail"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon d={I.menu} />
+            </button>
+            {crumb && (
+              <nav className="crumbs" aria-label="You are here">
+                {crumb.group && <span className="crumb-group">{crumb.group}</span>}
+                {crumb.group && <span className="crumb-sep" aria-hidden="true">/</span>}
+                <span className="crumb-here" aria-current="page">{crumb.label}</span>
+              </nav>
             )}
           </div>
-          <GlobalSearch />
+          <button type="button" className="cmdk-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search and jump to a screen (Ctrl K)">
+            <Icon d={I.search} />
+            <span className="cmdk-trigger-text">Search or jump to…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <div className="topbar-end">
             <NotificationBell />
             <UserMenu
@@ -278,10 +383,29 @@ export function AppShell() {
             />
           </div>
         </header>
-        <main className="content">
-          <Outlet />
+        <main className="content" id="main-content" ref={contentRef} tabIndex={-1}>
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
+        <nav className="tabbar" aria-label="Quick navigation">
+          {tabs.map((t) => (
+            <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+              <Icon d={t.icon} />
+              <span>{t.label}</span>
+            </NavLink>
+          ))}
+          <button type="button" className="tab" onClick={() => setPaletteOpen(true)}>
+            <Icon d={I.search} />
+            <span>Search</span>
+          </button>
+          <button type="button" className="tab" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-controls="main-rail">
+            <Icon d={I.menu} />
+            <span>Menu</span>
+          </button>
+        </nav>
       </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} screens={screens} />
       <ToastHost />
     </div>
   )
@@ -304,117 +428,11 @@ function UserMenu({ name, sub, onSignOut }: { name: string; sub: string; onSignO
             <span className="small muted">{sub}</span>
           </div>
           <Link role="menuitem" className="pop-item" to="/account" onClick={() => setOpen(false)}>My account</Link>
+          <div className="pop-theme">
+            <span className="small muted">Theme</span>
+            <ThemeSwitch compact />
+          </div>
           <button role="menuitem" type="button" className="pop-item" onClick={onSignOut}>Sign out</button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-type Hit = { key: string; kind: string; title: string; sub: string; to: string }
-
-/** Search across deals, sales confirmations and buyers/suppliers by number or name. */
-function GlobalSearch() {
-  const { can, canAny } = useAuth()
-  const navigate = useNavigate()
-  const [q, setQ] = useState('')
-  const [hits, setHits] = useState<Hit[] | null>(null)
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
-  const ref = useRef<HTMLDivElement>(null)
-  useOutside(ref, open, () => setOpen(false))
-
-  useEffect(() => {
-    const term = q.trim()
-    if (term.length < 2) {
-      setHits(null)
-      return
-    }
-    let alive = true
-    const like = `%${term.replace(/[%_,()]/g, ' ')}%`
-    const t = setTimeout(() => {
-      void (async () => {
-        const jobs: Promise<Hit[]>[] = []
-        if (can('deal.read')) {
-          jobs.push(
-            Promise.resolve(supabase.from('crm_deals').select('id,deal_no,status').ilike('deal_no', like).limit(5)).then(({ data }) =>
-              (data ?? []).map((d: { id: string; deal_no: string; status: string }) => ({ key: `d${d.id}`, kind: 'Deal', title: d.deal_no, sub: '', to: `/deals?open=${d.id}` })),
-            ),
-          )
-        }
-        if (canAny('sc.read', 'sc.manage')) {
-          jobs.push(
-            Promise.resolve(supabase.from('sales_confirmations').select('id,sc_no').ilike('sc_no', like).limit(5)).then(({ data }) =>
-              (data ?? []).map((s: { id: string; sc_no: string | null }) => ({ key: `s${s.id}`, kind: 'Sales Confirmation', title: s.sc_no ?? '—', sub: '', to: `/sales-confirmations?open=${s.id}` })),
-            ),
-          )
-        }
-        if (canAny('buyer.manage', 'mill.manage', 'lead.manage', 'lead.qualify', 'deal.read')) {
-          jobs.push(
-            Promise.resolve(supabase.from('buyer_master').select('id,name').ilike('name', like).limit(5)).then(({ data }) =>
-              (data ?? []).map((b: { id: string; name: string }) => ({ key: `b${b.id}`, kind: 'Buyer', title: b.name, sub: '', to: '/contacts' })),
-            ),
-            Promise.resolve(supabase.from('supplier_master').select('id,name').ilike('name', like).limit(5)).then(({ data }) =>
-              (data ?? []).map((s: { id: string; name: string }) => ({ key: `p${s.id}`, kind: 'Supplier', title: s.name, sub: '', to: '/contacts' })),
-            ),
-          )
-        }
-        const all = (await Promise.all(jobs)).flat()
-        if (alive) {
-          setHits(all)
-          setActive(0)
-        }
-      })()
-    }, 200)
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [q, can, canAny])
-
-  function go(h: Hit) {
-    setOpen(false)
-    setQ('')
-    navigate(h.to)
-  }
-
-  return (
-    <div className="gsearch" ref={ref}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14M20 20l-4-4" /></svg>
-      <input
-        type="search"
-        aria-label="Search"
-        placeholder="Search deals, confirmations, buyers, suppliers"
-        value={q}
-        onFocus={() => setOpen(true)}
-        onChange={(e) => {
-          setQ(e.target.value)
-          setOpen(true)
-        }}
-        onKeyDown={(e) => {
-          if (!hits || hits.length === 0) return
-          if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, hits.length - 1)) }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            const hit = hits[active]
-            if (hit) go(hit)
-          }
-          if (e.key === 'Escape') setOpen(false)
-        }}
-      />
-      {open && hits && (
-        <div className="pop-menu gsearch-results" role="listbox">
-          {hits.length === 0 ? (
-            <p className="small muted pop-empty">Nothing found for “{q.trim()}”.</p>
-          ) : (
-            hits.map((h, i) => (
-              <button key={h.key} type="button" role="option" aria-selected={i === active} className={i === active ? 'pop-item on' : 'pop-item'} onMouseEnter={() => setActive(i)} onClick={() => go(h)}>
-                <span className="hit-kind">{h.kind}</span>
-                <span className="hit-title">{h.title}</span>
-              </button>
-            ))
-          )}
         </div>
       )}
     </div>

@@ -27,7 +27,7 @@ const FUNNEL_ORDER = ['leads', 'deals', 'confirmations', 'dispatch', 'invoices',
 const TASK_VIEW = (type: string) => TASK_BOARDS.find((b) => b.taskType === type || (type === 'delivery_note' && b.taskType === 'mill_invoice_delivery'))?.key ?? 'visits'
 const taskHref = (type: string, id?: string) => `/tasks?view=${TASK_VIEW(type)}${id ? `&task=${id}` : ''}`
 
-const KIND_VERB: Record<string, string> = { created: 'created', status: 'changed status', payment: 'recorded a payment on', proof: 'added proof to', assigned: 'assigned' }
+const KIND_VERB: Record<string, string> = { created: 'Created', status: 'Changed Status', payment: 'Recorded A Payment On', proof: 'Added Proof To', assigned: 'Assigned' }
 
 /** True when the database has not got `home_dashboard()` yet. */
 const functionMissing = (e: { code?: string; message?: string }) =>
@@ -37,10 +37,10 @@ const functionMissing = (e: { code?: string; message?: string }) =>
 
 function Delta({ now, before, label }: { now: number; before: number; label?: string }) {
   const c = change(now, before)
-  if (!c) return <span className="muted small">{label ?? 'nothing to compare with yet'}</span>
+  if (!c) return <span className="muted small">{label ?? 'Nothing To Compare With Yet'}</span>
   return (
     <span className={`delta ${c.up ? 'up' : 'down'}`}>
-      {c.up ? '▲' : '▼'} {Math.abs(c.pct).toFixed(0)}%<span className="muted"> vs previous</span>
+      {c.up ? '▲' : '▼'} {Math.abs(c.pct).toFixed(0)}%<span className="muted"> Vs Previous</span>
     </span>
   )
 }
@@ -106,7 +106,7 @@ export default function Dashboard() {
       setError(null)
       setD(await loadFallback(can('task.read') || can('task.manage'), me?.id))
     } else {
-      setError(errMessage(r.error, 'Could not load the dashboard'))
+      setError(errMessage(r.error, 'Could Not Load The Dashboard'))
     }
     setUpdated(new Date())
     last.current = Date.now()
@@ -128,29 +128,29 @@ export default function Dashboard() {
     const attention: { key: string; icon: IconName; tone: IconTone; n: string; label: string; to: string }[] = []
     if (T && T.overdue > 0) {
       const worst = [...T.by_type].sort((a, z) => z.overdue - a.overdue)[0]
-      attention.push({ key: 'tasks', icon: 'alert', tone: 'red', n: count(T.overdue), label: T.overdue === 1 ? 'overdue task' : 'overdue tasks', to: taskHref(worst?.type ?? 'monthly_visit') })
+      attention.push({ key: 'tasks', icon: 'alert', tone: 'red', n: count(T.overdue), label: T.overdue === 1 ? 'Overdue Task' : 'Overdue Tasks', to: taskHref(worst?.type ?? 'monthly_visit') })
     }
-    if (C && C.cheques.count > 0) attention.push({ key: 'chq', icon: 'cheque', tone: C.cheques.older_than_3_days > 0 ? 'red' : 'amber', n: count(C.cheques.count), label: `cheque${C.cheques.count === 1 ? '' : 's'} to deposit (${inrShort(C.cheques.amount)})`, to: '/tasks?view=cheques' })
-    if (C && C.overdue > 0) attention.push({ key: 'due', icon: 'collection', tone: 'red', n: inrShort(C.overdue), label: 'collection overdue', to: '/collection-dashboard' })
-    if (D && (can('commission.read') || can('commission.manage')) && D.commission_pending.count > 0) attention.push({ key: 'bill', icon: 'billing', tone: D.commission_pending.older_than_7_days > 0 ? 'red' : 'purple', n: count(D.commission_pending.count), label: `commission bill${D.commission_pending.count === 1 ? '' : 's'} to raise (${inrShort(D.commission_pending.amount)})`, to: '/pending-commission-bills' })
-    if (D && D.overdue > 0) attention.push({ key: 'disp', icon: 'dispatch', tone: 'amber', n: count(D.overdue), label: `dispatch${D.overdue === 1 ? '' : 'es'} past the date`, to: '/pending-dispatches' })
-    if (P && P.confirmations_older_7_days > 0) attention.push({ key: 'conf', icon: 'confirm', tone: 'amber', n: count(P.confirmations_older_7_days), label: 'deals waiting over 7 days for a confirmation', to: '/deals' })
-    if (L && L.overdue_follow_up > 0) attention.push({ key: 'lead', icon: 'leads', tone: 'amber', n: count(L.overdue_follow_up), label: `lead follow-up${L.overdue_follow_up === 1 ? '' : 's'} overdue`, to: '/leads' })
+    if (C && C.cheques.count > 0) attention.push({ key: 'chq', icon: 'cheque', tone: C.cheques.older_than_3_days > 0 ? 'red' : 'amber', n: count(C.cheques.count), label: `Cheque${C.cheques.count === 1 ? '' : 's'} To Deposit (${inrShort(C.cheques.amount)})`, to: '/tasks?view=cheques' })
+    if (C && C.overdue > 0) attention.push({ key: 'due', icon: 'collection', tone: 'red', n: inrShort(C.overdue), label: 'Collection Overdue', to: '/collection-dashboard' })
+    if (D && (can('commission.read') || can('commission.manage')) && D.commission_pending.count > 0) attention.push({ key: 'bill', icon: 'billing', tone: D.commission_pending.older_than_7_days > 0 ? 'red' : 'purple', n: count(D.commission_pending.count), label: `Commission Bill${D.commission_pending.count === 1 ? '' : 's'} To Raise (${inrShort(D.commission_pending.amount)})`, to: '/pending-commission-bills' })
+    if (D && D.overdue > 0) attention.push({ key: 'disp', icon: 'dispatch', tone: 'amber', n: count(D.overdue), label: `Dispatch${D.overdue === 1 ? '' : 'es'} Past The Date`, to: '/pending-dispatches' })
+    if (P && P.confirmations_older_7_days > 0) attention.push({ key: 'conf', icon: 'confirm', tone: 'amber', n: count(P.confirmations_older_7_days), label: 'Deals Waiting Over 7 Days For A Confirmation', to: '/deals' })
+    if (L && L.overdue_follow_up > 0) attention.push({ key: 'lead', icon: 'leads', tone: 'amber', n: count(L.overdue_follow_up), label: `Lead Follow-Up${L.overdue_follow_up === 1 ? '' : 's'} Overdue`, to: '/leads' })
     const funnel = FUNNEL_ORDER.map((k) => d.funnel.find((f) => f.key === k)).filter((x): x is { key: string; label: string; count: number } => !!x)
     const stack: StackRow[] = (T?.by_type ?? []).map((r) => ({
       label: boardForType(r.type)?.title ?? r.type,
       href: undefined,
       parts: [
         { key: 'overdue', label: 'Overdue', value: r.overdue, color: 'var(--crit)' },
-        { key: 'todo', label: 'To do', value: Math.max(r.todo + r.blocked - r.overdue, 0), color: 'var(--c3)' },
-        { key: 'prog', label: 'In progress', value: r.in_progress, color: 'var(--c1)' },
+        { key: 'todo', label: 'To Do', value: Math.max(r.todo + r.blocked - r.overdue, 0), color: 'var(--c3)' },
+        { key: 'prog', label: 'In Progress', value: r.in_progress, color: 'var(--c1)' },
         { key: 'done', label: 'Done', value: r.done, color: 'var(--good)' },
       ],
     }))
     return { R, C, D, L, P, T, attention, funnel, stack }
   }, [d])
 
-  if (!d && !error) return <Loading label="Loading your dashboard" />
+  if (!d && !error) return <Loading label="Loading Your Dashboard" />
   if (!d) return <div className="alert" role="alert">{error}</div>
   const { R, C, D, L, P, T, attention, funnel, stack } = view!
   const limited = !!d.limited
@@ -165,8 +165,8 @@ export default function Dashboard() {
           <h1>{greeting()}{first ? `, ${first}` : ''}</h1>
           <p className="muted">
             {formatDate(d.as_of)}
-            {!limited && <> · {formatDate(d.from)} to {formatDate(d.to)}</>}
-            {updated && <> · updated {updated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}</>}
+            {!limited && <> · {formatDate(d.from)} To {formatDate(d.to)}</>}
+            {updated && <> · Updated {updated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}</>}
           </p>
         </div>
         <div className="dash-tools">
@@ -178,7 +178,7 @@ export default function Dashboard() {
             </div>
           )}
           <button type="button" className="btn ghost sm" onClick={() => void load()} disabled={busy} aria-label="Refresh the dashboard">{busy ? '…' : '↻ Refresh'}</button>
-          <label className="dash-toggle" title="Turn the animations off or on">
+          <label className="dash-toggle" title="Turn The Animations Off Or On">
             <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> Animations
           </label>
         </div>
@@ -195,7 +195,7 @@ export default function Dashboard() {
         <div className="card pad dash-empty">
           <Icon3D name="people" tone="blue" size={56} />
           <div>
-            <h2>Nothing to show yet</h2>
+            <h2>Nothing To Show Yet</h2>
             <p className="muted">Your account has no dashboard figures set up. Ask an administrator for the permissions you need.</p>
           </div>
         </div>
@@ -204,7 +204,7 @@ export default function Dashboard() {
       {!none && (
         <section className="attn" aria-label="Needs your attention">
           {attention.length === 0 ? (
-            <div className="attn-item clear dash-card seen"><Icon3D name="confirm" tone="green" size={44} /><span><strong>All clear</strong><br /><span className="muted small">Nothing overdue or waiting today.</span></span></div>
+            <div className="attn-item clear dash-card seen"><Icon3D name="confirm" tone="green" size={44} /><span><strong>All Clear</strong><br /><span className="muted small">Nothing Overdue Or Waiting Today.</span></span></div>
           ) : (
             attention.map((a, i) => (
               <Link key={a.key} to={a.to} className={`attn-item dash-card seen tone-${a.tone}`} style={{ '--i': i } as CSSProperties}>
@@ -219,39 +219,39 @@ export default function Dashboard() {
       {/* the numbers */}
       <div className="kpis">
         {R && (
-          <KpiCard i={k++} icon="revenue" tone="green" title={limited ? 'Revenue this month' : 'Revenue (commission invoiced)'} value={R.period} format={inrShort} motion={motion}
+          <KpiCard i={k++} icon="revenue" tone="green" title={limited ? 'Revenue This Month' : 'Revenue (Commission Invoiced)'} value={R.period} format={inrShort} motion={motion}
             to="/commission-invoices" spark={R.by_month.map((m) => m.amount)} sparkColor="var(--good)"
-            sub={<><Delta now={R.period} before={R.previous} label="no earlier figure" /> · {count(R.invoices)} invoice{R.invoices === 1 ? '' : 's'}</>} />
+            sub={<><Delta now={R.period} before={R.previous} label="No Earlier Figure" /> · {count(R.invoices)} Invoice{R.invoices === 1 ? '' : 's'}</>} />
         )}
         {C && (
-          <KpiCard i={k++} icon="collection" tone="amber" title="Outstanding collection" value={C.outstanding} format={inrShort} motion={motion} to="/collection-dashboard"
-            sub={C.overdue > 0 ? <span className="delta down">{inrShort(C.overdue)} overdue</span> : <span className="delta up">nothing overdue</span>} />
+          <KpiCard i={k++} icon="collection" tone="amber" title="Outstanding Collection" value={C.outstanding} format={inrShort} motion={motion} to="/collection-dashboard"
+            sub={C.overdue > 0 ? <span className="delta down">{inrShort(C.overdue)} Overdue</span> : <span className="delta up">Nothing Overdue</span>} />
         )}
         {C && (
-          <KpiCard i={k++} icon="revenue" tone="teal" title={limited ? 'Receipts today' : 'Receipts'} value={C.receipts_period} format={inrShort} motion={motion} to="/collection-activity"
+          <KpiCard i={k++} icon="revenue" tone="teal" title={limited ? 'Receipts Today' : 'Receipts'} value={C.receipts_period} format={inrShort} motion={motion} to="/collection-activity"
             spark={C.receipts_by_day.map((x) => x.amount)} sparkColor="var(--c2)"
-            sub={limited ? <span className="muted small">{count(C.receipts_count)} recorded today</span> : <><Delta now={C.receipts_period} before={C.receipts_previous} label="no earlier receipts" /> · {inrShort(C.receipts_today)} today</>} />
+            sub={limited ? <span className="muted small">{count(C.receipts_count)} Recorded Today</span> : <><Delta now={C.receipts_period} before={C.receipts_previous} label="No Earlier Receipts" /> · {inrShort(C.receipts_today)} Today</>} />
         )}
         {D && (
-          <KpiCard i={k++} icon="dispatch" tone="blue" title={limited ? 'Dispatched today' : 'Dispatched'} value={D.dispatched_period} format={qty} motion={motion} to="/orders"
+          <KpiCard i={k++} icon="dispatch" tone="blue" title={limited ? 'Dispatched Today' : 'Dispatched'} value={D.dispatched_period} format={qty} motion={motion} to="/orders"
             spark={D.by_day.map((x) => x.qty)} sparkColor="var(--c1)"
-            sub={<>{limited ? '' : <><Delta now={D.dispatched_period} before={D.dispatched_previous} label="no earlier dispatch" /> · </>}{count(D.pending)} item{D.pending === 1 ? '' : 's'} pending{D.overdue > 0 && <span className="delta down"> ({D.overdue} late)</span>}</>} />
+            sub={<>{limited ? '' : <><Delta now={D.dispatched_period} before={D.dispatched_previous} label="No Earlier Dispatch" /> · </>}{count(D.pending)} Item{D.pending === 1 ? '' : 's'} Pending{D.overdue > 0 && <span className="delta down"> ({D.overdue} Late)</span>}</>} />
         )}
         {(P || L) && (
-          <KpiCard i={k++} icon="deals" tone="purple" title={P ? 'Open deals' : 'Leads to follow up'} value={P ? P.open : (L?.pending ?? 0)} format={count} motion={motion} to={P ? '/deals' : '/leads'}
-            sub={<>{L ? `${count(L.pending)} lead${L.pending === 1 ? '' : 's'} pending` : ''}{P && L ? ' · ' : ''}{P ? `${count(P.confirmations_pending)} awaiting confirmation` : ''}</>} />
+          <KpiCard i={k++} icon="deals" tone="purple" title={P ? 'Open Deals' : 'Leads To Follow Up'} value={P ? P.open : (L?.pending ?? 0)} format={count} motion={motion} to={P ? '/deals' : '/leads'}
+            sub={<>{L ? `${count(L.pending)} Lead${L.pending === 1 ? '' : 's'} Pending` : ''}{P && L ? ' · ' : ''}{P ? `${count(P.confirmations_pending)} Awaiting Confirmation` : ''}</>} />
         )}
         {T && (
-          <KpiCard i={k++} icon="tasks" tone="blue" title={T.scope === 'own' ? 'My open tasks' : 'Open tasks'} value={T.open} format={count} motion={motion} to={taskHref(T.by_type[0]?.type ?? 'monthly_visit')}
-            sub={<>{T.overdue > 0 ? <span className="delta down">{count(T.overdue)} overdue</span> : <span className="delta up">none overdue</span>} · {count(T.due_today)} due today</>} />
+          <KpiCard i={k++} icon="tasks" tone="blue" title={T.scope === 'own' ? 'My Open Tasks' : 'Open Tasks'} value={T.open} format={count} motion={motion} to={taskHref(T.by_type[0]?.type ?? 'monthly_visit')}
+            sub={<>{T.overdue > 0 ? <span className="delta down">{count(T.overdue)} Overdue</span> : <span className="delta up">None Overdue</span>} · {count(T.due_today)} Due Today</>} />
         )}
         {C && (
-          <KpiCard i={k++} icon="cheque" tone="pink" title="Cheques to deposit" value={C.cheques.count} format={count} motion={motion} to="/tasks?view=cheques"
-            sub={<>{inrShort(C.cheques.amount)}{C.cheques.count > 0 && <> · oldest {C.cheques.oldest_days} day{C.cheques.oldest_days === 1 ? '' : 's'}</>}</>} />
+          <KpiCard i={k++} icon="cheque" tone="pink" title="Cheques To Deposit" value={C.cheques.count} format={count} motion={motion} to="/tasks?view=cheques"
+            sub={<>{inrShort(C.cheques.amount)}{C.cheques.count > 0 && <> · Oldest {C.cheques.oldest_days} Day{C.cheques.oldest_days === 1 ? '' : 's'}</>}</>} />
         )}
         {D && (can('commission.read') || can('commission.manage')) && (
-          <KpiCard i={k++} icon="billing" tone="purple" title="Commission bills to raise" value={D.commission_pending.count} format={count} motion={motion} to="/pending-commission-bills"
-            sub={<>{inrShort(D.commission_pending.amount)}{D.commission_pending.older_than_7_days > 0 && <span className="delta down"> · {D.commission_pending.older_than_7_days} over 7 days</span>}</>} />
+          <KpiCard i={k++} icon="billing" tone="purple" title="Commission Bills To Raise" value={D.commission_pending.count} format={count} motion={motion} to="/pending-commission-bills"
+            sub={<>{inrShort(D.commission_pending.amount)}{D.commission_pending.older_than_7_days > 0 && <span className="delta down"> · {D.commission_pending.older_than_7_days} Over 7 Days</span>}</>} />
         )}
       </div>
 
@@ -259,49 +259,49 @@ export default function Dashboard() {
       {!limited && (
         <div className="charts">
           {R && (
-            <Panel i={k++} title="Revenue, last 6 months" sub="Commission invoiced; cancelled invoices left out" to="/commission-invoices" link="Invoices" wide>
+            <Panel i={k++} title="Revenue, Last 6 Months" sub="Commission Invoiced; Cancelled Invoices Left Out" to="/commission-invoices" link="Invoices" wide>
               <AreaChart wide title="Commission invoiced by month" format={inrShort} color="var(--good)"
-                data={R.by_month.map((m) => ({ label: m.label, value: m.amount, hint: `${m.invoices} invoice${m.invoices === 1 ? '' : 's'}` }))} />
+                data={R.by_month.map((m) => ({ label: m.label, value: m.amount, hint: `${m.invoices} Invoice${m.invoices === 1 ? '' : 's'}` }))} />
             </Panel>
           )}
           {C && (
-            <Panel i={k++} title="Collection aging" sub={`${inrShort(C.outstanding)} outstanding on ${count(C.orders)} orders`} to="/collection-dashboard" link="Collection">
+            <Panel i={k++} title="Collection Aging" sub={`${inrShort(C.outstanding)} Outstanding On ${count(C.orders)} Orders`} to="/collection-dashboard" link="Collection">
               <BarChart title="Outstanding by days overdue" format={inrShort} tones={['var(--good)', 'var(--c3)', 'var(--warn)', 'var(--crit)', '#7a1f12']}
-                data={C.aging.map((a) => ({ label: a.label.replace(' days', 'd').replace('Not yet due', 'Not due'), value: a.amount, hint: `${a.orders} order${a.orders === 1 ? '' : 's'}` }))} />
+                data={C.aging.map((a) => ({ label: a.label.replace(' days', 'd').replace('Not yet due', 'Not Due'), value: a.amount, hint: `${a.orders} Order${a.orders === 1 ? '' : 's'}` }))} />
             </Panel>
           )}
           {D && (
-            <Panel i={k++} title="Dispatched, last 14 days" sub="Quantity sent per day" to="/orders" link="Dispatch and Billing">
+            <Panel i={k++} title="Dispatched, Last 14 Days" sub="Quantity Sent Per Day" to="/orders" link="Dispatch And Billing">
               <BarChart title="Quantity dispatched per day" format={qty} color="var(--c1)" showEvery={2}
-                data={D.by_day.map((x) => ({ label: dayLabel(x.date), value: x.qty, hint: `${x.entries} entr${x.entries === 1 ? 'y' : 'ies'}` }))} />
+                data={D.by_day.map((x) => ({ label: dayLabel(x.date), value: x.qty, hint: `${x.entries} Entr${x.entries === 1 ? 'y' : 'ies'}` }))} />
             </Panel>
           )}
           {C && (
-            <Panel i={k++} title="Receipts, last 14 days" sub="Buyer receipts recorded per day" to="/collection-activity" link="Activity">
+            <Panel i={k++} title="Receipts, Last 14 Days" sub="Buyer Receipts Recorded Per Day" to="/collection-activity" link="Activity">
               <BarChart title="Receipts per day" format={inrShort} color="var(--c2)" showEvery={2}
                 data={C.receipts_by_day.map((x) => ({ label: dayLabel(x.date), value: x.amount }))} />
             </Panel>
           )}
           {funnel.length > 1 && (
-            <Panel i={k++} title="From enquiry to cash" sub={`In this period (${formatDate(d.from)} to ${formatDate(d.to)})`}>
+            <Panel i={k++} title="From Enquiry To Cash" sub={`In This Period (${formatDate(d.from)} To ${formatDate(d.to)})`}>
               <Funnel steps={funnel} />
             </Panel>
           )}
           {T && (
-            <Panel i={k++} title="Tasks by board" sub={T.scope === 'own' ? 'Your tasks' : 'All tasks'} to={taskHref(T.by_type[0]?.type ?? 'monthly_visit')} link="Tasks">
+            <Panel i={k++} title="Tasks By Board" sub={T.scope === 'own' ? 'Your Tasks' : 'All Tasks'} to={taskHref(T.by_type[0]?.type ?? 'monthly_visit')} link="Tasks">
               <div className="tasks-split">
-                <Donut centre={count(T.open)} sub="open"
-                  slices={[{ label: 'Overdue', value: T.overdue, color: 'var(--crit)' }, { label: 'Due today', value: T.due_today, color: 'var(--c3)' }, { label: 'On track', value: Math.max(T.open - T.overdue - T.due_today, 0), color: 'var(--good)' }]} />
+                <Donut centre={count(T.open)} sub="Open"
+                  slices={[{ label: 'Overdue', value: T.overdue, color: 'var(--crit)' }, { label: 'Due Today', value: T.due_today, color: 'var(--c3)' }, { label: 'On Track', value: Math.max(T.open - T.overdue - T.due_today, 0), color: 'var(--good)' }]} />
                 <div className="tasks-bars">
                   <StackedBars title="Tasks by board and status" rows={stack} />
-                  <p className="legend small muted"><i style={{ background: 'var(--crit)' }} />Overdue <i style={{ background: 'var(--c3)' }} />To do <i style={{ background: 'var(--c1)' }} />In progress <i style={{ background: 'var(--good)' }} />Done</p>
+                  <p className="legend small muted"><i style={{ background: 'var(--crit)' }} />Overdue <i style={{ background: 'var(--c3)' }} />To Do <i style={{ background: 'var(--c1)' }} />In Progress <i style={{ background: 'var(--good)' }} />Done</p>
                 </div>
               </div>
             </Panel>
           )}
           {C && C.top_buyers.length > 0 && (
-            <Panel i={k++} title="Highest outstanding" sub="Top buyers by amount still to collect" to="/collection-dashboard" link="Collection">
-              <HBars rows={C.top_buyers.map((b) => ({ label: b.name ?? 'Unknown buyer', value: b.amount }))} format={inrShort} />
+            <Panel i={k++} title="Highest Outstanding" sub="Top Buyers By Amount Still To Collect" to="/collection-dashboard" link="Collection">
+              <HBars rows={C.top_buyers.map((b) => ({ label: b.name ?? 'Unknown Buyer', value: b.amount }))} format={inrShort} />
             </Panel>
           )}
         </div>
@@ -311,7 +311,7 @@ export default function Dashboard() {
       {T && (T.mine.length > 0 || T.recent.length > 0) && (
         <div className="charts">
           {T.mine.length > 0 && (
-            <Panel i={k++} title="My work" sub="Your open tasks, soonest first" to="/tasks/my" link="Field view">
+            <Panel i={k++} title="My Work" sub="Your Open Tasks, Soonest First" to="/tasks/my" link="Field View">
               <ul className="work">
                 {T.mine.map((t) => (
                   <li key={t.id}>
@@ -325,12 +325,12 @@ export default function Dashboard() {
             </Panel>
           )}
           {T.recent.length > 0 && (
-            <Panel i={k++} title="Recent activity" sub="Latest changes on tasks">
+            <Panel i={k++} title="Recent Activity" sub="Latest Changes On Tasks">
               <ul className="activity">
                 {T.recent.map((e, i) => (
                   <li key={`${e.task_id}-${e.at}-${i}`}>
                     <span className="act-dot" aria-hidden="true" />
-                    <span><strong>{e.by ?? 'The system'}</strong> {KIND_VERB[e.kind] ?? e.kind} <Link to={`/tasks?task=${e.task_id}`}>{e.title}</Link><br /><span className="muted small">{formatDateTime(e.at)}</span></span>
+                    <span><strong>{e.by ?? 'The System'}</strong> {KIND_VERB[e.kind] ?? e.kind} <Link to={`/tasks?task=${e.task_id}`}>{e.title}</Link><br /><span className="muted small">{formatDateTime(e.at)}</span></span>
                   </li>
                 ))}
               </ul>

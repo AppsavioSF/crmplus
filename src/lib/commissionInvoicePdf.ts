@@ -3,6 +3,7 @@
  *  the "Being Commission for the goods despatched" line, the lines table with a total row, the net amount in
  *  words, round off, the terms, bank details and the signature row. jsPDF is loaded only when a PDF is made. */
 import type { jsPDF } from 'jspdf'
+import { PDF } from './pdfTheme'
 import {
   BILL_TERMS, BILL_TERMS_HEADING, BILL_TITLE, amountInWords, invoiceRateSuffix, money, pdfSafe, qtyText, quantityHeading,
 } from './commissionInvoice'
@@ -124,7 +125,7 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
   }
   const header = () => {
     need(16)
-    doc.setFillColor(225, 225, 225)
+    doc.setFillColor(...PDF.band)
     doc.rect(x0, y, tableW, 9, 'FD')
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8)
     cols.forEach((c, i) => {
@@ -223,12 +224,12 @@ function draw(doc: jsPDF, inv: CommissionInvoiceRow, lines: CommissionLineRow[],
       doc.saveGraphicsState()
       const GState = (doc as unknown as { GState: new (o: { opacity: number }) => never }).GState
       doc.setGState(new GState({ opacity: 0.12 }))
-      doc.setTextColor(120, 120, 120)
+      doc.setTextColor(...PDF.quiet)
       doc.setFont('helvetica', 'bold')
       doc.setFontSize(90)
       doc.text(mark, (L + R) / 2, 160, { align: 'center', angle: 35 })
       doc.restoreGraphicsState()
-      doc.setTextColor(0, 0, 0)
+      doc.setTextColor(...PDF.ink)
     }
   }
 }
