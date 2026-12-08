@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
-import { BrandMark } from './BrandMark'
 import NotificationBell from './NotificationBell'
 import { ToastHost } from './Toast'
 import CommandPalette, { type Screen } from './CommandPalette'
@@ -179,6 +178,15 @@ function Icon({ d }: { d: string }) {
   )
 }
 
+/** The sidebar sign (Bootstrap "layout-sidebar") on the fold / open buttons. Filled, unlike the stroked line icons. */
+function SidebarIcon() {
+  return (
+    <svg className="sidebar-glyph" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M0 3a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm5-1v12h9a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1zM4 2H2a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h2z" />
+    </svg>
+  )
+}
+
 export function AppShell() {
   const { me, meta, can, canAny, signOut } = useAuth()
   const navigate = useNavigate()
@@ -305,7 +313,6 @@ export function AppShell() {
       <a className="skip-link" href="#main-content">Skip to the main content</a>
       <aside className="rail" id="main-rail" aria-label="Sidebar">
         <div className="rail-brand">
-          <BrandMark org={meta?.org} />
           <button
             type="button"
             className="btn ghost rail-toggle"
@@ -314,8 +321,9 @@ export function AppShell() {
             title={collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'}
             onClick={() => setCollapsed((c) => !c)}
           >
-            <Icon d={I.menu} />
+            <SidebarIcon />
           </button>
+          <span className="rail-name">Commission Desk</span>
         </div>
         <nav className="nav" aria-label="Main">
           {NAV.map((section) => {
@@ -359,7 +367,7 @@ export function AppShell() {
               aria-controls="main-rail"
               onClick={() => setMenuOpen(true)}
             >
-              <Icon d={I.menu} />
+              <SidebarIcon />
             </button>
             {crumb && (
               <nav className="crumbs" aria-label="You are here">

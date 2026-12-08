@@ -2,15 +2,14 @@
    Tokens come from tokens.css. Breakpoint: 900px and below is the phone/tablet layout. */
 
 .shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); height: 100%; transition: grid-template-columns var(--t-base) var(--ease); }
-.shell.rail-collapsed { grid-template-columns: 68px minmax(0, 1fr); }
+.shell.rail-collapsed { grid-template-columns: 58px minmax(0, 1fr); }
 
 .rail { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.rail-brand { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border); }
-.rail-brand .brand { flex: 1; min-width: 0; }
-.rail-brand .brand-text { min-width: 0; }
-.rail-brand .brand-text strong, .rail-brand .brand-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-brand { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 60px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.rail-name { font: 600 15px/1 var(--display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail-toggle { flex: none; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .rail-toggle svg, .nav-burger svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rail-toggle svg.sidebar-glyph, .nav-burger svg.sidebar-glyph { width: 18px; height: 18px; fill: currentColor; stroke: none; }
 .rail-backdrop { display: none; }
 
 .nav { padding: 8px 10px 20px; display: flex; flex-direction: column; gap: 2px; }
@@ -31,19 +30,18 @@
 .tag { margin-left: auto; font-style: normal; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--border-strong); border-radius: 99px; padding: 2px 6px; }
 .tag.warn { margin-left: 6px; color: var(--warn); border-color: var(--warn); }
 
-/* the folded sidebar: icons only, the full name in a tooltip */
+/* The folded sidebar: icons only (58px). Pointing at it opens it over the page, full width, and it folds again when the pointer
+   leaves. The icons keep the same place while it opens, so only the labels appear. The fold button pins it open. */
 @media (min-width: 901px) {
-  .shell.rail-collapsed .rail-brand { flex-direction: column; justify-content: center; padding: 10px 0; gap: 6px; }
-  .shell.rail-collapsed .rail-brand .brand-text { display: none; }
-  .shell.rail-collapsed .nav { padding: 8px 8px 20px; }
-  .shell.rail-collapsed .nav-heading { padding: 8px 0 4px; justify-content: center; }
-  .shell.rail-collapsed .nav-heading .chev, .shell.rail-collapsed .nav-heading-text { display: none; }
-  .shell.rail-collapsed .nav-heading::after { content: ''; width: 22px; height: 1px; background: var(--border); }
+  .shell.rail-collapsed .rail { width: 58px; justify-self: start; position: relative; z-index: 45; transition: width var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
+  .shell.rail-collapsed .rail:hover { width: 252px; box-shadow: var(--shadow-pop); transition-delay: 120ms; }
+  .shell.rail-collapsed .rail:not(:hover) .rail-name { display: none; }
+  .shell.rail-collapsed .rail:not(:hover) .nav-heading { padding: 8px 0 4px; justify-content: center; }
+  .shell.rail-collapsed .rail:not(:hover) .nav-heading .chev, .shell.rail-collapsed .rail:not(:hover) .nav-heading-text { display: none; }
+  .shell.rail-collapsed .rail:not(:hover) .nav-heading::after { content: ''; width: 22px; height: 1px; background: var(--border); }
   .shell.rail-collapsed .nav-section.flat + .nav-section .nav-heading::after { display: none; }
-  .shell.rail-collapsed .nav-items.folded { display: flex; }
-  .shell.rail-collapsed .nav-item { justify-content: center; padding: 10px 0; }
-  .shell.rail-collapsed .nav-item span { display: none; }
-  .shell.rail-collapsed .nav-item.active::before { left: -8px; }
+  .shell.rail-collapsed .rail:not(:hover) .nav-items.folded { display: flex; }
+  .shell.rail-collapsed .rail:not(:hover) .nav-item span { display: none; }
 }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -107,7 +105,7 @@ kbd { font: 500 11px/1 var(--font-sans); color: var(--ink-3); border: 1px solid 
   .shell.menu-open .rail { transform: none; box-shadow: var(--shadow-pop); }
   .rail-backdrop { display: block; position: fixed; inset: 0; z-index: 60; border: 0; padding: 0; background: rgba(20, 20, 20, 0.45); opacity: 0; pointer-events: none; transition: opacity var(--t-base) ease; }
   .shell.menu-open .rail-backdrop { opacity: 1; pointer-events: auto; }
-  .rail-toggle { display: none; }
+  .rail-toggle, .rail-brand { display: none; }
   .nav-burger { display: inline-flex; }
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 8px 12px; min-height: 56px; }
   .crumbs { display: none; }

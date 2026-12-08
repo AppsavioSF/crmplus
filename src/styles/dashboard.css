@@ -11,14 +11,14 @@
 .dash-tabs button { border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
 .dash-tabs button:hover { color: var(--ink); }
 .dash-tabs button.on { background: var(--surface); color: var(--brand); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 26, 50, 0.12); }
-.dash-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
 
 .dash-card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: dash-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
 .dash-card:not(.seen) { animation-play-state: paused; }
 .dash-card:not(.seen) :is(.dash-draw, .dash-fade, .dash-bar, .hb-fill, .fn-bar, .stack-fill, .dash-ring) { animation-play-state: paused; }
 
 /* needs attention */
-.attn { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+/* --n is the number of tiles (set in Dashboard.tsx): when they fit they share one row evenly, instead of the last tile sitting alone on a second row. */
+.attn { --n: 4; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(170px, calc((100% - 12px * (var(--n) - 1)) / var(--n))), 1fr)); gap: 12px; }
 .attn-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; color: var(--ink); text-decoration: none; transition: transform 0.2s ease, box-shadow 0.2s ease; }
 a.attn-item:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
 .attn-n { font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }

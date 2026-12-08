@@ -3,7 +3,7 @@
  *  One database call (`home_dashboard`) returns only the blocks the signed-in person may see, so the page is simply a layout of
  *  whatever came back. If the database function has not been added yet, the cards fall back to the older dashboards' figures
  *  (no charts) and say so. Animation: numbers count up and charts draw in when a card first scrolls into view; everything stops
- *  with the toggle in the header or the system's "reduce motion" setting. */
+ *  with the system's "reduce motion" setting (there is no switch on the page). */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -92,7 +92,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [updated, setUpdated] = useState<Date | null>(null)
-  const [motion, setMotion] = useMotion()
+  const motion = useMotion()
   const last = useRef(0)
 
   const load = useCallback(async () => {
@@ -178,9 +178,6 @@ export default function Dashboard() {
             </div>
           )}
           <button type="button" className="btn ghost sm" onClick={() => void load()} disabled={busy} aria-label="Refresh the dashboard">{busy ? '…' : '↻ Refresh'}</button>
-          <label className="dash-toggle" title="Turn The Animations Off Or On">
-            <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /> Animations
-          </label>
         </div>
       </header>
 
@@ -202,7 +199,7 @@ export default function Dashboard() {
       )}
 
       {!none && (
-        <section className="attn" aria-label="Needs your attention">
+        <section className="attn" aria-label="Needs your attention" style={{ '--n': attention.length > 6 ? 4 : Math.max(attention.length, 1) } as CSSProperties}>
           {attention.length === 0 ? (
             <div className="attn-item clear dash-card seen"><Icon3D name="confirm" tone="green" size={44} /><span><strong>All Clear</strong><br /><span className="muted small">Nothing Overdue Or Waiting Today.</span></span></div>
           ) : (
