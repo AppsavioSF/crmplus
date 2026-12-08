@@ -604,7 +604,7 @@ function CompanyDrawer({ editing, companies, onClose, onDelete, onSaved, onDocsC
   }
 
   return (
-    <Drawer title={creating ? 'Business Units Creation Form' : existing?.name ?? 'Edit company'} onClose={onClose} readOnly={readOnly}>
+    <Drawer title={creating ? 'New business unit' : existing?.name ?? 'Edit company'} onClose={onClose} readOnly={readOnly}>
       <ErrorBanner message={serverError} />
       <>
           <FormSection title="Board Information" count={11}>

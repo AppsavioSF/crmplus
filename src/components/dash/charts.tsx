@@ -104,7 +104,7 @@ function Tip({ x, y, lines, dim }: { x: number; y: number; lines: string[]; dim:
 }
 
 /** A filled line chart over labelled points (revenue by month). */
-export function AreaChart({ data, format, title, color = 'var(--brand)', wide = false, emptyText = 'Nothing recorded in this period' }: { data: Pt[]; format: (n: number) => string; title: string; color?: string; wide?: boolean; emptyText?: string }) {
+export function AreaChart({ data, format, title, color = 'var(--brand)', wide = false, emptyText = 'Nothing Recorded In This Period' }: { data: Pt[]; format: (n: number) => string; title: string; color?: string; wide?: boolean; emptyText?: string }) {
   const dim = wide ? WIDE : NORMAL
   const { w: W, h: H } = dim
   const id = useId().replace(/:/g, '')
@@ -145,7 +145,7 @@ export function AreaChart({ data, format, title, color = 'var(--brand)', wide = 
 }
 
 /** Vertical bars over labelled points (dispatch by day, aging). `tone` colours a bar by its value; `showEvery` thins the x labels. */
-export function BarChart({ data, format, title, color = 'var(--brand)', showEvery = 1, tones, wide = false, emptyText = 'Nothing recorded in this period' }: { data: Pt[]; format: (n: number) => string; title: string; color?: string; showEvery?: number; tones?: string[]; wide?: boolean; emptyText?: string }) {
+export function BarChart({ data, format, title, color = 'var(--brand)', showEvery = 1, tones, wide = false, emptyText = 'Nothing Recorded In This Period' }: { data: Pt[]; format: (n: number) => string; title: string; color?: string; showEvery?: number; tones?: string[]; wide?: boolean; emptyText?: string }) {
   const dim = wide ? WIDE : NORMAL
   const { w: W, h: H } = dim
   const [hot, setHot] = useState<number | null>(null)

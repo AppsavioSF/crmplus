@@ -22,7 +22,7 @@ Screen: **Commission Invoices** (menu CRM > Commission Invoices, route `/commiss
   - a payment recorded **by the collector on the follow-up** becomes a receipt of the invoice (never more than what is pending: an over-payment stays on the task and the receipt's note says how much fitted);
   - a follow-up raised after part of the invoice was already paid starts with that amount collected;
   - when the invoice is **fully paid** the follow-up is done and the delivery task's pending flag is cleared; when the invoice is **cancelled** (only possible with no payments) the follow-up is cancelled too;
-  - not copied: old per-order invoices (their follow-ups post buyer receipts to the order), cancelled invoices, and the removal of a receipt (a wrong receipt removed from the invoice does not undo the follow-up's line).
+  - not copied: old per-order invoices (their follow-ups post buyer receipts to the order), cancelled invoices, (the removal of a receipt is copied: see below).
   Payment modes are monday's (NEFT, UPI, RTGS, Cash, Cards) plus **Online and Cheque**, so every mode of the follow-up task can be paired.
 
 ## Where the lines come from (monday subitems = CRM+ dispatch entries)
@@ -60,6 +60,9 @@ Differences:
 ## Rules
 - Commission per line: Percentage = line value x rate / 100; BAG = rate x quantity; KG = rate x total weight (database function `trade_commission`). The line's own commission is used unless a manual type and value are given. Each line is rounded to 2 decimals.
 - Net Amount = Total + Add - Deduct (must not be negative). Round Off and TDS are stored and printed, not applied (as in monday).
+- Form rules (fixes of 7 Dec 2026, migration `20261207100000`): the invoice Date is required and cannot be in the future; Add, Deduct, TDS and Round Off take at most 2 decimals (the database also rounds) and at most 9,99,99,999.99; a manual percentage is at most 100 and a KG / BAG value at most 9,99,999.99. The bill prints in English letters only: the rupee sign prints as "Rs." and other letters (Hindi) as "?", and the form warns while typing. TDS prints under Round Off when it is not 0.
+- Removing a receipt from an invoice also takes it off the Payment Collection follow-up (its copy is removed, or the "Already collected" line is lowered), and a follow-up that was Done is reopened as To do while money is pending, with a note on its timeline. Old per-order invoices post to the order and are left alone.
+- A user whose role cannot see commission invoices who types the address gets "Commission invoices are not available to you"; the register search also finds the date as shown (07 Dec 26).
 - A dispatch line can be billed once per party while its invoice is live: unique index on `commission_invoice_lines (dispatch_id, party_type) where active`. The line of an order that has an old one-per-order invoice cannot be billed again.
 - Eligible lines: dispatch entries of orders of the chosen Business Unit (status Open for Execution or Closed) whose buyer (or supplier) is the chosen party and whose invoice date (entry, else the order's, else the mill invoice date, else the dispatch date) is within the dates.
 - Number: one global plain series (1, 2, 3 ...), allocated under a row lock so two people can never get the same number; a cancelled number is never reused. Old invoices keep `CINV-yyyy-nnnn`.

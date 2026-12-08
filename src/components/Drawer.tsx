@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { DeleteConfirmDialog } from './ConfirmDialog'
+import { useFocusTrap } from '../ui/useFocusTrap'
 
 /** The slide-in panel used for create/edit forms (same markup the Companies
  *  screen uses, shared so the new screens do not each carry a copy). */
@@ -18,18 +19,23 @@ export function Drawer({
   /** View mode: every field is disabled and the Save / Delete buttons are hidden. */
   readOnly?: boolean
 }) {
+  const panelRef = useRef<HTMLElement>(null)
+  // Callers pass a fresh onClose on every render; a ref keeps the key listener (and the focus) from being reset by typing.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  useFocusTrap(panelRef, { initial: '.drawer-body input:not([disabled]), .drawer-body select:not([disabled]), .drawer-body textarea:not([disabled])' })
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
 
   return (
     <>
       <button className="scrim" type="button" aria-label="Close" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-label={title}>
+      <aside ref={panelRef} className="drawer" role="dialog" aria-modal="true" aria-label={title}>
         <header className="drawer-head">
           <h2>{title}</h2>
           <button className="btn ghost sm" type="button" onClick={onClose} aria-label="Close">

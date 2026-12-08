@@ -1,0 +1,179 @@
+/* ==========================================================================
+   Design tokens: the single source of colour, type, space, shape and motion.
+   "Salt and pepper": white (#FFFFFF), light grey (#D4D4D4), mid grey (#B3B3B3)
+   and charcoal (#2B2B2B), with soft in-between greys for large surfaces, and
+   calm, muted green / amber / red / blue kept ONLY for meaning (status,
+   warnings, charts). Light is the default; dark is chosen with the theme switch
+   (data-theme="dark" on <html>, set by src/theme/ThemeProvider and by the
+   inline script in index.html before first paint). The media query is only a
+   fallback for the instant before that script has run.
+
+   Text pairs were checked for WCAG AA (4.5:1) in both themes; see
+   docs/redesign/DESIGN-SYSTEM.md. Old names (--surface-2, --brand-soft,
+   --good-soft ...) are kept so existing screens pick up the new look.
+   ========================================================================== */
+
+:root {
+  /* colour: neutrals */
+  --ground: #f5f5f5;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --surface-3: #ededed;
+  --border: #e3e3e3;
+  --border-strong: #d4d4d4;
+  --border-input: #b3b3b3;
+  --ink: #2b2b2b;
+  --ink-2: #555555;
+  --ink-3: #6b6b6b;
+
+  /* colour: primary = charcoal (--brand is kept as the name existing screens use) */
+  --brand: #2b2b2b;
+  --brand-hover: #000000;
+  --brand-ink: #ffffff;
+  --brand-soft: #efefef;
+  --brand-line: #d4d4d4;
+  --action: var(--brand);
+  --action-ink: var(--brand-ink);
+  --primary-bg: var(--brand);
+  --primary-ink: var(--brand-ink);
+
+  /* colour: state (muted, only for meaning) */
+  --money: #7a5410;
+  --money-soft: #f6efe0;
+  --good: #2a7048;
+  --good-soft: #e8f2ec;
+  --warn: #8a6212;
+  --warn-soft: #f7f0de;
+  --crit: #b03a2e;
+  --crit-soft: #f8e9e6;
+  --info: #3b6797;
+  --info-soft: #e8eff6;
+
+  /* colour: charts (graphite first, then muted hues that stay apart) */
+  --c1: #2b2b2b;
+  --c2: #6e8aa8;
+  --c3: #b58a45;
+  --c4: #8a8a8a;
+
+  /* colour: status labels (.tone-*), shown as a tinted pill with a dot */
+  --tone-blue: #4a78a8;
+  --tone-orange: #b87333;
+  --tone-green: #3b8a5c;
+  --tone-purple: #7d6a9a;
+  --tone-red: #b84a3c;
+  --tone-grey: #7a7a7a;
+  --tone-teal: #4a4a4a;
+  --tone-yellow: #a07f1c;
+
+  /* type */
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --display: var(--font-sans);
+  --body: var(--font-sans);
+  --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 24px;
+  --fs-2xl: 30px;
+
+  /* space (4 px scale) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* shape and depth */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --radius: var(--r-md);
+  --shadow: 0 1px 2px rgba(20, 20, 20, 0.05), 0 6px 20px -10px rgba(20, 20, 20, 0.14);
+  --shadow-lift: 0 2px 4px rgba(20, 20, 20, 0.06), 0 22px 44px -18px rgba(20, 20, 20, 0.26);
+  --shadow-pop: 0 4px 10px rgba(20, 20, 20, 0.08), 0 28px 56px -20px rgba(20, 20, 20, 0.34);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--ink) 18%, transparent);
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --ground: #1a1a1a;
+  --surface: #222222;
+  --surface-2: #272727;
+  --surface-3: #333333;
+  --border: #353535;
+  --border-strong: #4a4a4a;
+  --border-input: #5c5c5c;
+  --ink: #f5f5f5;
+  --ink-2: #d4d4d4;
+  --ink-3: #a3a3a3;
+
+  --brand: #f5f5f5;
+  --brand-hover: #ffffff;
+  --brand-ink: #1a1a1a;
+  --brand-soft: #333333;
+  --brand-line: #4a4a4a;
+
+  --money: #ddae4b;
+  --money-soft: #2e2712;
+  --good: #5dbb86;
+  --good-soft: #15291d;
+  --warn: #ddae4b;
+  --warn-soft: #2d2512;
+  --crit: #ee8878;
+  --crit-soft: #331c19;
+  --info: #7faee0;
+  --info-soft: #162536;
+
+  --c1: #f5f5f5;
+  --c2: #7faee0;
+  --c3: #ddae4b;
+  --c4: #a3a3a3;
+
+  --tone-blue: #7faee0;
+  --tone-orange: #e0a060;
+  --tone-green: #5dbb86;
+  --tone-purple: #b7a3d6;
+  --tone-red: #ee8878;
+  --tone-grey: #a3a3a3;
+  --tone-teal: #d4d4d4;
+  --tone-yellow: #ddc060;
+
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 44px -16px rgba(0, 0, 0, 0.75);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 28px 56px -16px rgba(0, 0, 0, 0.85);
+
+  color-scheme: dark;
+}
+
+/* Fallback for the instant before the inline script in index.html has set data-theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ground: #1a1a1a;
+    --surface: #222222;
+    --surface-2: #272727;
+    --surface-3: #333333;
+    --border: #353535;
+    --border-strong: #4a4a4a;
+    --border-input: #5c5c5c;
+    --ink: #f5f5f5;
+    --ink-2: #d4d4d4;
+    --ink-3: #a3a3a3;
+    --brand: #f5f5f5;
+    --brand-hover: #ffffff;
+    --brand-ink: #1a1a1a;
+    --brand-soft: #333333;
+    --brand-line: #4a4a4a;
+    color-scheme: dark;
+  }
+}

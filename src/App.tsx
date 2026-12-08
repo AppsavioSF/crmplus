@@ -10,6 +10,7 @@ import AutomationLog from './pages/AutomationLog'
 import ChangePassword from './pages/ChangePassword'
 import ForgotPassword from './pages/ForgotPassword'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Design = lazy(() => import('./pages/Design'))
 import Login from './pages/Login'
 import MasterData from './pages/MasterData'
 import PendingConfirmations from './pages/PendingConfirmations'
@@ -78,6 +79,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route index element={<Suspense fallback={<Loading label="Loading your dashboard" />}><Dashboard /></Suspense>} />
           <Route path="/account" element={<Account />} />
+          <Route path="/design" element={<Suspense fallback={null}><Design /></Suspense>} />
           <Route element={<RequirePermission permission="user.manage" />}>
             <Route path="/users" element={<Users />} />
             <Route path="/staff-efficiency" element={<StaffEfficiency />} />

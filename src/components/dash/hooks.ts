@@ -1,19 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
-const KEY = 'dash-animations'
-
-/** Whether the dashboard may animate: on by default, off when the person asked for less motion in their system
- *  settings or switched the dashboard's own toggle off. */
-export function useMotion(): [boolean, (on: boolean) => void] {
-  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  const [on, setOn] = useState<boolean>(() => {
-    try { return localStorage.getItem(KEY) !== 'off' } catch { return true }
-  })
-  const set = useCallback((v: boolean) => {
-    setOn(v)
-    try { localStorage.setItem(KEY, v ? 'on' : 'off') } catch { /* private window: keep it for this visit only */ }
-  }, [])
-  return [on && !reduced, set]
+/** Whether the dashboard animates: always, unless the person asked for less motion in their system settings.
+ *  There is no on/off switch on the page. */
+export function useMotion(): boolean {
+  return !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 }
 
 /** True once the element has scrolled into view (and stays true), so a card animates when it is first seen. */
