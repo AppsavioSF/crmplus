@@ -3,7 +3,7 @@
  *  (?view=, ?f=, ?task=), so every link and notification is a plain link. */
 
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { boardFor } from '../lib/taskBoards'
 import { TASK_VIEWS } from '../lib/tasks'
@@ -67,9 +67,6 @@ export default function Tasks() {
         {/* The open view's own name, read from ?view=, so it is right after a switch, a direct link or a refresh. */}
         <h1>{view.label}</h1>
         <div className="tk-head-actions">
-          <Link to="/tasks/my" className="tk-head-link">
-            Field view
-          </Link>
           {canCreate && (
             <button className="btn primary" type="button" onClick={() => setCreateRequest((n) => n + 1)}>
               + {view.key === 'cheques' ? 'New cheque' : (board?.newLabel ?? 'New task')}

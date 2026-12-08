@@ -7,6 +7,9 @@ import { useAuth } from '../auth/AuthProvider'
 import { Loading } from './Loading'
 import { supabase } from '../lib/supabase'
 import { deleteItems, loadBoard } from '../lib/boards'
+import { BoardTabs } from './board/BoardTabs'
+import { CappedTableWrap } from './CappedTableWrap'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from './GridKit'
 
 export interface Cell { text: string; ids?: string[] }
 export interface Column { id: string; title: string; type: string; labels?: string[]; boardIds?: string[]; settings?: Record<string, unknown> }
@@ -49,6 +52,8 @@ export function MondayBoardPage({
   const [data, setData] = useState<BoardData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  /** Filter popup values: status column id → the label it must have. */
+  const [filters, setFilters] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   const [loadedAt, setLoadedAt] = useState<Date | null>(null)
   const [tab, setTab] = useState(0)
@@ -83,9 +88,20 @@ export function MondayBoardPage({
     )
   }
 
+  const columns = data ? (arrange ? arrange(data.columns) : data.columns) : []
+  // the Filter popup: one filter per status column of the table, offering that column's labels
+  const filterCols = columns.filter((c) => c.type === 'status' && (c.labels ?? []).length > 0)
+  const filterDefs: FilterDef[] = filterCols.map((c) => ({
+    name: c.id,
+    label: headers?.[c.title] ?? c.title,
+    allLabel: `All ${(headers?.[c.title] ?? c.title).toLowerCase()}`,
+    options: (c.labels ?? []).map((l) => ({ value: l, label: l })),
+  }))
   const term = search.trim().toLowerCase()
   const rows = (data?.items ?? []).filter(
-    (it) => !term || it.name.toLowerCase().includes(term) || Object.values(it.values).some((v) => v.text.toLowerCase().includes(term)),
+    (it) =>
+      filterCols.every((c) => !filters[c.id] || (it.values[c.id]?.text ?? '') === filters[c.id]) &&
+      (!term || it.name.toLowerCase().includes(term) || Object.values(it.values).some((v) => v.text.toLowerCase().includes(term))),
   )
 
   async function removeSelected() {
@@ -105,22 +121,18 @@ export function MondayBoardPage({
 
   return (
     <div className="ttd-page">
-      <header className="page-head">
-        <div>
-          <h1>{title}</h1>
-          <p className="page-sub">{subtitle}</p>
-        </div>
+      <header className="page-head page-head-center">
+        <h1 title={subtitle}>{title}</h1>
         {action?.(data, () => void load())}
       </header>
 
       {tabs && tabs.length > 0 && (
-        <nav className="mb-tabs" aria-label="Views">
-          {['Main table', ...tabs.map((t) => t.label)].map((label, i) => (
-            <button key={label} type="button" className={i === tab ? 'mb-tab on' : 'mb-tab'} aria-current={i === tab} onClick={() => setTab(i)}>
-              {label}
-            </button>
-          ))}
-        </nav>
+        <BoardTabs
+          label="Views"
+          tabs={['Main table', ...tabs.map((t) => t.label)].map((label, i) => ({ key: String(i), label }))}
+          active={String(tab)}
+          onChange={(k) => setTab(Number(k))}
+        />
       )}
 
       {error && (
@@ -135,23 +147,39 @@ export function MondayBoardPage({
       ) : data && tab > 0 && tabs?.[tab - 1] ? (
         tabs[tab - 1]!.render(data, () => void load())
       ) : data ? (
-        <>
-          <div className="ttd-tools">
-            <input
-              className="toolbar-search"
-              type="search"
-              placeholder="Search rows"
-              aria-label="Search rows"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="small muted">{rows.length} of {data.items.length} rows</span>
-            <button className="btn ghost sm" type="button" onClick={() => void load()} disabled={loading}>
+        <section className="card grid-card" aria-label="Main table">
+          <GridToolbar
+            title="Main table"
+            total={rows.length}
+            singular="row"
+            plural="rows"
+            query={search}
+            onQuery={setSearch}
+            searchPlaceholder="Search rows"
+            filters={filterDefs}
+            values={filters}
+            onFilter={(name, value) => setFilters((p) => ({ ...p, [name]: value }))}
+            onClear={() => setFilters({})}
+          >
+            <button
+              className="btn"
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              title={loadedAt ? `Updated ${loadedAt.toLocaleTimeString()}` : undefined}
+            >
               {loading ? 'Refreshing…' : 'Refresh'}
             </button>
-            {loadedAt && !loading && <span className="small muted">Updated {loadedAt.toLocaleTimeString()}</span>}
-          </div>
-          <BoardTable columns={arrange ? arrange(data.columns) : data.columns} items={rows} boardId={(data as BoardData & { boardId?: string }).boardId} headers={headers} selected={canDelete ? selected : undefined} onSelect={setSelected} />
+          </GridToolbar>
+          <BoardTable
+            columns={columns}
+            items={rows}
+            boardId={(data as BoardData & { boardId?: string }).boardId}
+            headers={headers}
+            resetKey={`${term}|${JSON.stringify(filters)}`}
+            selected={canDelete ? selected : undefined}
+            onSelect={setSelected}
+          />
           {selected.size > 0 && (
             <div className="mb-selbar" role="region" aria-label="Selected items">
               <span className="mb-selcount">{selected.size}</span>
@@ -163,7 +191,7 @@ export function MondayBoardPage({
               <button type="button" className="mb-selclose" aria-label="Clear selection" onClick={() => setSelected(new Set())}>×</button>
             </div>
           )}
-        </>
+        </section>
       ) : null}
     </div>
   )
@@ -217,12 +245,15 @@ function FileCell({ cell, boardId, itemId }: { cell: Cell | undefined; boardId?:
   )
 }
 
-/** Board rows as a table: the given columns, in the given order. */
+/** Board rows as a table, framed like the Dispatch and Billing board: the given columns in the
+ *  given order, 5 rows in view (more scroll under a pinned header), then the pager. With
+ *  `selected` / `onSelect`, each row has a checkbox (as monday's) for Delete. */
 export function BoardTable({
   columns,
   items,
   boardId,
   headers,
+  resetKey = '',
   selected,
   onSelect,
 }: {
@@ -230,10 +261,12 @@ export function BoardTable({
   items: Item[]
   boardId?: string
   headers?: Record<string, string>
+  resetKey?: string
   /** Row checkboxes (as monday's), when given. */
   selected?: Set<string>
   onSelect?: (s: Set<string>) => void
 }) {
+  const paging = usePaging(items, resetKey)
   const pick = !!selected && !!onSelect
   const allOn = pick && items.length > 0 && items.every((it) => selected!.has(it.id))
   const toggle = (id: string) => {
@@ -247,7 +280,9 @@ export function BoardTable({
     return headers?.[t] ?? t
   }
   return (
-    <div className="table-wrap">
+    <>
+    <div className="bgroup board-flat ttd-board">
+    <CappedTableWrap className="bgroup-table">
       <table>
         <thead>
           <tr>
@@ -264,10 +299,10 @@ export function BoardTable({
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="empty" colSpan={Math.max(columns.length + (pick ? 1 : 0), 1)}>No rows.</td>
+              <td className="bgroup-empty muted" colSpan={Math.max(columns.length + (pick ? 1 : 0), 1)}>No rows match that search or filter.</td>
             </tr>
           ) : (
-            items.map((it) => (
+            paging.visible.map((it) => (
               <tr key={it.id} className={pick && selected!.has(it.id) ? 'mb-row-on' : undefined}>
                 {pick && (
                   <td className="mb-check">
@@ -295,6 +330,9 @@ export function BoardTable({
           )}
         </tbody>
       </table>
+    </CappedTableWrap>
     </div>
+    <GridPager {...paging.pager} singular="row" plural="rows" />
+    </>
   )
 }

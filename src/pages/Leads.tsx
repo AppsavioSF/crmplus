@@ -304,7 +304,7 @@ export default function Leads() {
     items.push({
       label: 'Delete', tone: 'danger',
       onSelect: () => { setDeleteError(null); setDeleting(l) },
-      disabledReason: !canManage ? 'You need the "Manage leads" permission.' : converted ? 'This lead has a deal, so it cannot be deleted.' : null,
+      disabledReason: !can('lead.delete') ? 'Your role can\'t delete leads.' : converted ? 'This lead has a deal, so it cannot be deleted.' : null,
     })
     return items
   }
@@ -388,7 +388,7 @@ export default function Leads() {
           onFilter={(_name, value) => setOwnerFilter(value)}
           onClear={() => setOwnerFilter('')}
         >
-          {canManage && selection.chosen.length > 0 && (
+          {can('lead.delete') && selection.chosen.length > 0 && (
             <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {selection.chosen.length} selected</button>
           )}
           {/* the board puts its Columns button here */}

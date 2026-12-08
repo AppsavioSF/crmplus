@@ -664,7 +664,7 @@ export default function Contacts() {
 
       <ListTools
         plural="contacts"
-        canDelete={canCreateAny}
+        canDelete={can('master.delete')}
         selectedCount={selection.chosen.length}
         busy={busy}
         onDelete={deleteSelected}
@@ -723,7 +723,7 @@ export default function Contacts() {
                             { label: 'Edit', onSelect: () => (canEditContact(c) ? setEditing({ mode: 'edit', contact: c }) : setViewing(c)) },
                             { label: 'Documents', onSelect: () => setDocsFor(c) },
                             { label: c.active ? 'Mark inactive' : 'Mark active', onSelect: () => void toggleActive(c), disabledReason: canEditContact(c) ? null : 'Needs buyer / supplier edit permission' },
-                            { label: 'Delete', tone: 'danger', onSelect: () => { setDelErr(null); setDeleting(c) }, disabledReason: canEditContact(c) ? null : 'Needs buyer / supplier edit permission' },
+                            { label: 'Delete', tone: 'danger', onSelect: () => { setDelErr(null); setDeleting(c) }, disabledReason: can('master.delete') ? null : 'Your role can\'t delete buyers or suppliers.' },
                           ]}
                         />
                       </td>
@@ -845,6 +845,7 @@ function ContactDrawer({
   onDone: (message: string, kind?: 'ok' | 'bad') => void | Promise<void>
   onError: (message: string) => void
 }) {
+  const canDelete = useAuth().can('master.delete')
   const existing = editing.mode === 'edit' ? editing.contact : null
   const [form, setForm] = useState<ContactForm>(() => {
     const f = formFromContact(existing)
@@ -982,7 +983,7 @@ function ContactDrawer({
   const codes = [existing?.supplier?.supplier_code, existing?.buyer?.buyer_code].filter(Boolean).join(' / ')
 
   return (
-    <Drawer title={existing ? `${codes} · ${existing.name}` : 'Buyers & Suppliers Creation Form'} onClose={onClose} readOnly={viewOnly}>
+    <Drawer title={existing ? `${codes} · ${existing.name}` : 'New buyer or supplier'} onClose={onClose} readOnly={viewOnly}>
       <ErrorBanner message={formError} />
       {!viewOnly && !canEdit && <div className="notice small">You can view this contact; changing it needs permission for each side it has (buyer and supplier).</div>}
 
@@ -1050,7 +1051,7 @@ function ContactDrawer({
         <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>
           Cancel
         </button>
-        {existing && canEdit && <DeleteControl label="Delete this contact" name={existing.name} busy={busy} onConfirm={() => void remove()} />}
+        {existing && canEdit && canDelete && <DeleteControl label="Delete this contact" name={existing.name} busy={busy} onConfirm={() => void remove()} />}
       </div>
 
       {existing && !viewOnly && (existing.supplier || existing.buyer) && (

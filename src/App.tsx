@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { RequireAuth, RequireGuest, RequirePermission } from './auth/guards'
@@ -8,7 +9,8 @@ import AuditLog from './pages/AuditLog'
 import AutomationLog from './pages/AutomationLog'
 import ChangePassword from './pages/ChangePassword'
 import ForgotPassword from './pages/ForgotPassword'
-import Home from './pages/Home'
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Design = lazy(() => import('./pages/Design'))
 import Login from './pages/Login'
 import MasterData from './pages/MasterData'
 import PendingConfirmations from './pages/PendingConfirmations'
@@ -76,8 +78,9 @@ export default function App() {
 
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
-          <Route index element={<Home />} />
+          <Route index element={<Suspense fallback={<Loading label="Loading your dashboard" />}><Dashboard /></Suspense>} />
           <Route path="/account" element={<Account />} />
+          <Route path="/design" element={<Suspense fallback={null}><Design /></Suspense>} />
           <Route element={<RequirePermission permission="user.manage" />}>
             <Route path="/users" element={<Users />} />
             <Route path="/staff-efficiency" element={<StaffEfficiency />} />

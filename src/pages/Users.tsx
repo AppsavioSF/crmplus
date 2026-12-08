@@ -1,64 +1,62 @@
-/** Users and permissions — the administrator's screen.
+/** Users and roles: the administrator's screen.
  *
+ * Each person has one role, and the role decides what they can do (the roles
+ * and role_permissions tables, set in migrations; nobody edits a role here).
  * Creating an account calls the admin-users Edge Function (the one place
  * that still needs the service_role key) and gets back a starting password
- * shown once, same as before — nobody stores it anywhere readable, and the
- * person has to replace it before they can use the app. Editing an existing
- * user's name, profile or permissions is a plain table write straight
- * through Supabase, checked by the same RLS policy an admin action always
- * was: `is_admin()`. */
+ * shown once; the role is then set on the new profile. Changing someone's
+ * role or switching them off is a plain profiles write, checked by
+ * `is_admin()`. The database also refuses changing your own role, switching
+ * yourself off, or removing the last Admin, and logs every role change. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BannerToast } from '../components/Toast'
 import { ApiError, adminAction } from '../api/client'
 import { supabase } from '../lib/supabase'
-import { PROFILE_TEMPLATES } from '../api/types'
-import type { ProfileTemplate, UserDetail } from '../api/types'
+import type { PermissionDef, RoleDef } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
-import { PermissionMatrix } from '../components/PermissionMatrix'
 import { formatDateTime } from '../lib/format'
+
+interface UserRow {
+  id: string
+  email: string
+  name: string
+  job_title: string | null
+  role: string
+  is_active: boolean
+  must_change_password: boolean
+  last_login_at: string | null
+}
 
 type Editing =
   | { mode: 'create' }
-  | { mode: 'edit'; user: UserDetail }
+  | { mode: 'edit'; user: UserRow }
   | null
 
-async function loadUsers(): Promise<UserDetail[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select(
-      // user_permissions points at profiles twice (user_id and granted_by), so
-      // the embed must name which foreign key to follow or PostgREST refuses it.
-      'id, email, name, job_title, is_admin, is_active, must_change_password, profile_template, last_login_at, created_at, user_permissions!user_permissions_user_id_fkey(permission)',
-    )
-    .order('name')
+async function loadUsers(): Promise<UserRow[]> {
+  const { data, error } = await supabase.from('profiles').select('*').order('name')
   if (error) throw error
-
-  return (data ?? []).map((row) => {
-    const granted = (row.user_permissions ?? []).map((p: { permission: string }) => p.permission)
-    return {
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      job_title: row.job_title,
-      is_admin: row.is_admin,
-      is_active: row.is_active,
-      must_change_password: row.must_change_password,
-      profile_template: row.profile_template,
-      last_login_at: row.last_login_at,
-      created_at: row.created_at,
-      permissions: granted,
-      granted_permissions: granted,
-      created_by_name: null,
-      active_sessions: 0,
-    }
-  })
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    job_title: row.job_title,
+    role: row.role ?? (row.is_admin ? 'admin' : ''),
+    is_active: row.is_active,
+    must_change_password: row.must_change_password,
+    last_login_at: row.last_login_at,
+  }))
 }
+
+const errText = (caught: unknown, fallback: string) =>
+  caught instanceof ApiError || caught instanceof Error
+    ? caught.message
+    : (caught as { message?: string } | null)?.message ?? fallback
 
 export default function Users() {
   const { meta, me, refresh } = useAuth()
-  const [users, setUsers] = useState<UserDetail[] | null>(null)
+  const [users, setUsers] = useState<UserRow[] | null>(null)
   const [editing, setEditing] = useState<Editing>(null)
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
 
@@ -66,7 +64,7 @@ export default function Users() {
     try {
       setUsers(await loadUsers())
     } catch (caught) {
-      setBanner({ kind: 'bad', text: caught instanceof Error ? caught.message : 'Could not load users' })
+      setBanner({ kind: 'bad', text: errText(caught, 'Could not load users') })
     }
   }, [])
 
@@ -88,13 +86,15 @@ export default function Users() {
   }
   if (!users) return <Loading label="Loading users" />
 
+  const roleOf = (key: string) => meta.roles.find((r) => r.key === key)
+
   return (
     <>
       <header className="page-head">
         <div>
-          <h1>Users &amp; permissions</h1>
+          <h1>Users and roles</h1>
           <p className="page-sub">
-            Each person holds their own set of permissions. Administrators hold all of them.
+            Each person has one role, and the role decides what they can do. Admin can do everything.
           </p>
         </div>
         <button className="btn primary" type="button" onClick={() => setEditing({ mode: 'create' })}>
@@ -115,8 +115,7 @@ export default function Users() {
             <tr>
               <th>Name</th>
               <th>Email</th>
-              <th>Profile</th>
-              <th className="right">Permissions</th>
+              <th>Role</th>
               <th>Status</th>
               <th>Last signed in</th>
             </tr>
@@ -134,21 +133,13 @@ export default function Users() {
                 </td>
                 <td className="mono">{user.email}</td>
                 <td>
-                  {user.is_admin ? (
-                    <span className="chip brand">Administrator</span>
-                  ) : (
-                    <span className="chip">
-                      {PROFILE_TEMPLATES.find((t) => t.id === user.profile_template)?.label ??
-                        'Custom'}
-                    </span>
-                  )}
-                </td>
-                <td className="right mono">
-                  {user.is_admin ? 'all' : user.granted_permissions.length}
+                  <span className={user.role === 'admin' ? 'chip brand' : 'chip'}>
+                    {roleOf(user.role)?.label ?? 'No role'}
+                  </span>
                 </td>
                 <td>
                   {!user.is_active ? (
-                    <span className="chip bad">Disabled</span>
+                    <span className="chip bad">Switched off</span>
                   ) : user.must_change_password ? (
                     <span className="chip warn">Must set a password</span>
                   ) : (
@@ -168,14 +159,13 @@ export default function Users() {
         <UserDrawer
           key={editing.mode === 'edit' ? editing.user.id : 'create'}
           editing={editing}
-          templates={meta.profile_templates}
+          roles={meta.roles}
+          catalogue={meta.permission_catalogue}
           onClose={() => setEditing(null)}
           onSaved={async (message) => {
             setBanner({ kind: 'ok', text: message })
             setEditing(null)
             await load()
-            // If the administrator edited their own account, refresh our own
-            // permissions so the navigation reflects it immediately.
             if (editing.mode === 'edit' && editing.user.id === me?.id) await refresh()
           }}
           onError={(message) => setBanner({ kind: 'bad', text: message })}
@@ -185,39 +175,56 @@ export default function Users() {
   )
 }
 
+/** What a role can do, read-only, grouped the way the permission catalogue groups it. */
+function RoleRights({ role, catalogue }: { role: RoleDef | undefined; catalogue: PermissionDef[] }) {
+  if (!role) return null
+  if (role.key === 'admin') {
+    return <p className="muted small">Everything, including managing users, roles and settings.</p>
+  }
+  const held = new Set(role.permissions)
+  const groups = new Map<string, string[]>()
+  for (const p of catalogue) {
+    if (!held.has(p.key)) continue
+    groups.set(p.group, [...(groups.get(p.group) ?? []), p.label])
+  }
+  if (groups.size === 0) return <p className="muted small">Nothing yet.</p>
+  return (
+    <dl className="kv">
+      {[...groups].map(([group, labels]) => (
+        <div key={group} style={{ display: 'contents' }}>
+          <dt>{group}</dt>
+          <dd>{labels.join(' · ')}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 interface DrawerProps {
   editing: NonNullable<Editing>
-  templates: ProfileTemplate[]
+  roles: RoleDef[]
+  catalogue: PermissionDef[]
   onClose: () => void
   onSaved: (message: string) => void | Promise<void>
   onError: (message: string) => void
 }
 
-function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerProps) {
-  const { meta, me } = useAuth()
+function UserDrawer({ editing, roles, catalogue, onClose, onSaved, onError }: DrawerProps) {
+  const { me } = useAuth()
   const creating = editing.mode === 'create'
   const existing = editing.mode === 'edit' ? editing.user : null
 
   const [name, setName] = useState(existing?.name ?? '')
   const [email, setEmail] = useState(existing?.email ?? '')
   const [jobTitle, setJobTitle] = useState(existing?.job_title ?? '')
-  const [templateId, setTemplateId] = useState(existing?.profile_template ?? 'sales')
-  const [isAdmin, setIsAdmin] = useState(existing?.is_admin ?? false)
+  const [roleKey, setRoleKey] = useState(existing?.role || 'sales')
   const [isActive, setIsActive] = useState(existing?.is_active ?? true)
-  const [permissions, setPermissions] = useState<string[]>(
-    existing?.granted_permissions ?? templates.find((t) => t.id === 'sales')?.permissions ?? [],
-  )
   const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<{ name: string; email: string; initial_password: string } | null>(null)
+  const [created, setCreated] = useState<{ name: string; email: string; initial_password: string; warning?: string } | null>(null)
   const [resetPasswordValue, setResetPasswordValue] = useState<string | null>(null)
 
-  const template = useMemo(() => templates.find((t) => t.id === templateId), [templates, templateId])
-
-  function applyTemplate(id: string) {
-    setTemplateId(id)
-    const next = templates.find((t) => t.id === id)
-    if (next) setPermissions(next.permissions)
-  }
+  const role = useMemo(() => roles.find((r) => r.key === roleKey), [roles, roleKey])
+  const editingSelf = existing?.id === me?.id
 
   async function save() {
     setBusy(true)
@@ -229,49 +236,27 @@ function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerPro
             email: email.trim(),
             name: name.trim(),
             job_title: jobTitle.trim() || null,
-            profile_template: templateId,
-            permissions,
-            is_admin: isAdmin,
+            profile_template: roleKey,
+            permissions: [],
+            is_admin: roleKey === 'admin',
           },
         )
-        setCreated(result) // show the starting password once, then the administrator passes it on
+        // A new account starts as Field Staff; set the role picked here.
+        const { error } = await supabase.from('profiles').update({ role: roleKey }).eq('id', result.id)
+        setCreated({
+          ...result,
+          warning: error ? `The account was made, but its role could not be set (${error.message}). Open it and pick the role again.` : undefined,
+        })
       } else if (existing) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .update({
-            name: name.trim(),
-            job_title: jobTitle.trim() || null,
-            profile_template: templateId,
-            is_admin: isAdmin,
-            is_active: isActive,
-          })
-          .eq('id', existing.id)
-        if (profileError) throw profileError
-
-        const before = new Set(existing.granted_permissions)
-        const after = new Set(permissions)
-        const toAdd = permissions.filter((p) => !before.has(p))
-        const toRemove = existing.granted_permissions.filter((p) => !after.has(p))
-
-        if (toRemove.length) {
-          const { error } = await supabase
-            .from('user_permissions')
-            .delete()
-            .eq('user_id', existing.id)
-            .in('permission', toRemove)
-          if (error) throw error
-        }
-        if (toAdd.length) {
-          const { error } = await supabase
-            .from('user_permissions')
-            .insert(toAdd.map((permission) => ({ user_id: existing.id, permission, granted_by: me?.id })))
-          if (error) throw error
-        }
-
+        const changes: Record<string, unknown> = { name: name.trim(), job_title: jobTitle.trim() || null }
+        if (roleKey !== existing.role) changes.role = roleKey
+        if (isActive !== existing.is_active) changes.is_active = isActive
+        const { error } = await supabase.from('profiles').update(changes).eq('id', existing.id)
+        if (error) throw error
         await onSaved(`${name} updated.`)
       }
     } catch (caught) {
-      onError(caught instanceof ApiError || caught instanceof Error ? caught.message : 'Could not save')
+      onError(errText(caught, 'Could not save'))
     } finally {
       setBusy(false)
     }
@@ -285,8 +270,10 @@ function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerPro
         user_id: existing.id,
       })
       setResetPasswordValue(result.initial_password)
+      // written to the audit log (an older database without the function just skips it)
+      await supabase.rpc('log_password_reset', { p_user: existing.id })
     } catch (caught) {
-      onError(caught instanceof Error ? caught.message : 'Could not reset the password')
+      onError(errText(caught, 'Could not reset the password'))
     } finally {
       setBusy(false)
     }
@@ -306,6 +293,7 @@ function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerPro
             They will be asked to choose their own password before they can use the system.
           </p>
         </div>
+        {created.warning && <div className="notice warn small">{created.warning}</div>}
         <div className="drawer-actions">
           <button className="btn primary" type="button" onClick={() => void onSaved(`${created.name} added.`)}>
             Done
@@ -334,8 +322,6 @@ function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerPro
     )
   }
 
-  const editingSelf = existing?.id === me?.id
-
   return (
     <Drawer title={creating ? 'Add a user' : existing?.name ?? 'Edit user'} onClose={onClose}>
       <div className="form-grid">
@@ -360,39 +346,22 @@ function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerPro
           <input id="u-title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="u-template">Start from a profile</label>
-          <select id="u-template" value={templateId} onChange={(e) => applyTemplate(e.target.value)}>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
+          <label htmlFor="u-role">Role</label>
+          <select id="u-role" value={roleKey} disabled={editingSelf} onChange={(e) => setRoleKey(e.target.value)}>
+            {!role && <option value={roleKey}>Pick a role</option>}
+            {roles.map((r) => (
+              <option key={r.key} value={r.key}>
+                {r.label}
               </option>
             ))}
           </select>
-          {template && <p className="field-hint">{template.description}</p>}
+          {role && <p className="field-hint">{role.description}</p>}
+          {editingSelf && <p className="field-hint">You can’t change your own role. Ask another Admin.</p>}
         </div>
       </div>
 
-      <div className="switch-row">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={isAdmin}
-            disabled={!me?.is_admin || (editingSelf && existing?.is_admin)}
-            onChange={(e) => setIsAdmin(e.target.checked)}
-          />
-          <span className="check-body">
-            <span className="check-label">
-              Administrator
-              <em className="tag warn">full access</em>
-            </span>
-            <span className="check-hint">
-              Holds every permission, including any added later, and can manage users.
-              {editingSelf && existing?.is_admin && ' You cannot remove your own administrator flag here.'}
-            </span>
-          </span>
-        </label>
-
-        {!creating && (
+      {!creating && (
+        <div className="switch-row">
           <label className="check">
             <input
               type="checkbox"
@@ -401,32 +370,24 @@ function UserDrawer({ editing, templates, onClose, onSaved, onError }: DrawerPro
               onChange={(e) => setIsActive(e.target.checked)}
             />
             <span className="check-body">
-              <span className="check-label">Account enabled</span>
+              <span className="check-label">Account switched on</span>
               <span className="check-hint">
-                Switching this off blocks sign-in immediately.
-                {editingSelf && ' You cannot disable your own account.'}
+                Switching this off blocks them at once.
+                {editingSelf && ' You can’t switch off your own account.'}
               </span>
             </span>
           </label>
-        )}
-      </div>
+        </div>
+      )}
 
-      <h3 className="section-title">Permissions</h3>
+      <h3 className="section-title">What {role?.label ?? 'this role'} can do</h3>
       <p className="muted small">
-        The profile above is only a starting point. Tick exactly what this person needs — every
-        table's row-level security policy checks these on every request.
+        Set on the role, the same for everyone who has it. The database checks it on every request.
       </p>
-      <PermissionMatrix
-        catalogue={meta?.permission_catalogue ?? []}
-        groups={meta?.permission_groups ?? []}
-        selected={permissions}
-        onChange={setPermissions}
-        impliedAll={isAdmin}
-        disabled={busy}
-      />
+      <RoleRights role={role} catalogue={catalogue} />
 
       <div className="drawer-actions">
-        <button className="btn primary" type="button" onClick={() => void save()} disabled={busy || !name || !email}>
+        <button className="btn primary" type="button" onClick={() => void save()} disabled={busy || !name || !email || !role}>
           {busy ? 'Saving…' : creating ? 'Create the account' : 'Save changes'}
         </button>
         <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthProvider'
+import { managesTaskType } from '../../lib/taskAccess'
 import { Modal } from '../../components/Modal'
 import { Field } from '../../components/PartyForms'
 import { ProofUpload } from '../../components/ProofUpload'
@@ -47,7 +48,7 @@ export function ChequeForm({
   onSaved: () => void
 }) {
   const { me, can } = useAuth()
-  const canManage = can('task.manage')
+  const canManage = managesTaskType(can, 'cheque_collection')
   const buyers = useBuyerOptions()
   const orders = useOrderOptions()
   const people = useProfileOptions()
@@ -170,19 +171,23 @@ export function ChequeForm({
     if (!linkedTask) {
       const collector = canManage ? payload.collected_by : (me?.id ?? null)
       const buyer = payload.buyer_id ? buyerName(payload.buyer_id) : ''
+      // monday: Person is the buyer's Messenger. Someone who manages tasks leaves it empty when a buyer is chosen, so the database
+      // fills the Messenger in; the collector is only the fallback (no buyer, or a buyer without an active Messenger). A field
+      // user may only create a task for themselves, so they keep themselves.
+      const messengerFirst = canManage && !!payload.buyer_id
       const { data, error } = await supabase
         .from('tasks')
         .insert({
           task_type: 'cheque_collection',
           title: form.name.trim() || `Cheque ${payload.cheque_no}${buyer ? ` - ${buyer}` : ''}`,
           status: 'in_progress',
-          assigned_to: collector,
+          assigned_to: messengerFirst ? null : collector,
           ...(canManage && form.accounts_staff_id ? { accounts_staff_id: form.accounts_staff_id } : {}),
           buyer_id: payload.buyer_id,
           order_id: payload.order_id,
           amount: payload.amount,
         })
-        .select('id')
+        .select('id,assigned_to')
         .single()
       if (error || !data) {
         setBusy(false)
@@ -190,6 +195,9 @@ export function ChequeForm({
       }
       createdTask = (data as { id: string }).id
       linkedTask = createdTask
+      if (messengerFirst && !(data as { assigned_to: string | null }).assigned_to && collector) {
+        await supabase.from('tasks').update({ assigned_to: collector }).eq('id', createdTask)
+      }
     }
 
     const { error } = await supabase

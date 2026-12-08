@@ -404,7 +404,7 @@ export function BuyerSupplierForm({
   }
 
   return (
-    <Drawer title="Buyers & Suppliers Creation Form" onClose={onClose}>
+    <Drawer title="New buyer or supplier" onClose={onClose}>
       <ErrorBanner message={error} />
 
       <FieldErrorsProvider value={visibleErrors}>

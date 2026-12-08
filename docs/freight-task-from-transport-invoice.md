@@ -29,7 +29,12 @@ One freight task per Transport Invoice, in the `tasks` table. Replaces the two u
 | `src/pages/TransportInvoices.tsx` | passes the Total Amount and the buyer name; shows the message |
 | `src/pages/tasks/TaskQueue.tsx` | "Transport Invoice" column shows the invoice; "Needs assignment" chip |
 | `src/pages/tasks/TaskDetail.tsx` | the invoice in the detail grid |
-| `supabase/tests/local-harness/freight-invoice.mjs` | 36 checks |
+| `supabase/tests/local-harness/freight-invoice.mjs` | 40 checks |
+| `supabase/migrations/20261202110000_freight_dispatch_match_invoice_name.sql` | dispatch guard also matches the invoice name |
+| `src/pages/tasks/ChequeForm.tsx` | a cheque's Person is the buyer's Messenger first |
+
+## Follow-up migration
+`supabase/migrations/20261202110000_freight_dispatch_match_invoice_name.sql` (run after the first one, same way): the dispatch duplicate guard also matches a task's Transport Invoice name, not only its Transport Bill No. Only `dispatch_tasks()` changes. Do not re-run `20261202100000` afterwards without running this one again, because the first file defines the older version of that function.
 
 ## Migration (you run it; nothing here was run on the live database)
 1. **Back up** (Supabase dashboard > Database > Backups, or `pg_dump`).

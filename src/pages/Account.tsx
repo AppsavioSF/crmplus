@@ -57,15 +57,10 @@ export default function Account() {
             <dd>{me.name}</dd>
             <dt>Job title</dt>
             <dd>{me.job_title ?? '—'}</dd>
-            <dt>Account type</dt>
+            <dt>Role</dt>
             <dd>
-              {me.is_admin
-                ? 'Administrator — every permission'
-                : `${me.permissions.length} permissions`}
-            </dd>
-            <dt>Profile it started from</dt>
-            <dd>
-              {meta?.profile_templates.find((t) => t.id === me.profile_template)?.label ?? 'Custom'}
+              {meta?.roles.find((r) => r.key === me.role)?.label ?? 'No role'}
+              {me.is_admin && ' — can do everything'}
             </dd>
             <dt>Account created</dt>
             <dd>{formatDate(me.created_at)}</dd>

@@ -13,6 +13,9 @@ import { useAuth } from '../auth/AuthProvider'
 import { type BoardData, type Column, type Item } from './MondayBoard'
 import { BOARD_IDS, uploadFile } from '../lib/boards'
 import { findColumn } from './mondayForm'
+import { BoardTabs } from './board/BoardTabs'
+import { CappedTableWrap } from './CappedTableWrap'
+import { GridPager, GridToolbar, usePaging } from './GridKit'
 
 /* ---- reading an invoice off the board ---- */
 
@@ -204,8 +207,13 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
 
+  const [query, setQuery] = useState('')
   const uploadedCount = list.filter((i) => i.uploaded).length
-  const rows = showUploaded ? list.filter((i) => i.uploaded) : list.filter((i) => !i.uploaded)
+  const term = query.trim().toLowerCase()
+  const rows = (showUploaded ? list.filter((i) => i.uploaded) : list.filter((i) => !i.uploaded)).filter(
+    (i) => !term || [i.name, ...Object.values(i.f)].some((v) => String(v ?? '').toLowerCase().includes(term)),
+  )
+  const paging = usePaging(rows, `${showUploaded}|${term}`)
   const inv = list.find((i) => i.id === picked)
 
   // the PDF shown inside the pop-up (made when it opens, released when it closes)
@@ -239,27 +247,39 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
   }
 
   return (
-    <div className="fi-card">
-      <div className="fi-head">
-        <div>
-          <h2>Kaarthika Transport — Freight Invoice</h2>
-          <p className="small muted" style={{ margin: '2px 0 0' }}>Transport Invoice — {list.length} records loaded</p>
-        </div>
-        <div className="push">
-          <button className="btn primary sm" type="button" disabled={!inv} onClick={() => { setError(null); setDialog(true) }}>
-            Freight Invoice
-          </button>
-          <button className="btn ghost sm" type="button" onClick={() => { setShowUploaded((v) => !v); setPicked(null) }}>
-            {showUploaded ? `Show Pending (${list.length - uploadedCount})` : `Show Uploaded (${uploadedCount})`}
-          </button>
-          <button className="btn ghost sm" type="button" onClick={reload}>Refresh</button>
-        </div>
-      </div>
+    <>
+      <BoardTabs
+        variant="sub"
+        label="Freight invoice status"
+        tabs={[
+          { key: 'pending', label: 'Pending', count: list.length - uploadedCount },
+          { key: 'uploaded', label: 'Uploaded', count: uploadedCount },
+        ]}
+        active={showUploaded ? 'uploaded' : 'pending'}
+        onChange={(k) => { setShowUploaded(k === 'uploaded'); setPicked(null) }}
+      />
 
       {done && <div className="notice small">{done}</div>}
       {!docCol && <div className="alert warn"><span>The board has no Document column, so PDFs cannot be saved.</span></div>}
 
-      <div className="table-wrap">
+    <section className="card grid-card" aria-label="Freight Invoice">
+      <GridToolbar
+        title={showUploaded ? 'Uploaded' : 'Pending'}
+        total={rows.length}
+        singular="invoice"
+        plural="invoices"
+        query={query}
+        onQuery={setQuery}
+        searchPlaceholder="Search item, date, from, to, count or vehicle"
+      >
+        <button className="btn primary" type="button" disabled={!inv} onClick={() => { setError(null); setDialog(true) }}>
+          Freight Invoice
+        </button>
+        <button className="btn" type="button" onClick={reload}>Refresh</button>
+      </GridToolbar>
+
+      <div className="bgroup board-flat ttd-board">
+      <CappedTableWrap className="bgroup-table">
         <table className="fi-table">
           <thead>
             <tr>
@@ -280,9 +300,9 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="empty" colSpan={13}>{showUploaded ? 'No uploaded invoices yet.' : 'No pending invoices.'}</td></tr>
+              <tr><td className="bgroup-empty muted" colSpan={13}>{term ? 'No invoice matches that search.' : showUploaded ? 'No uploaded invoices yet.' : 'No pending invoices.'}</td></tr>
             ) : (
-              rows.map((i) => (
+              paging.visible.map((i) => (
                 <tr key={i.id} className={i.id === picked ? 'clickable on' : 'clickable'} onClick={() => setPicked(i.id === picked ? null : i.id)}>
                   <td>
                     <input type="checkbox" aria-label={`Select ${i.name}`} checked={i.id === picked} onChange={() => setPicked(i.id === picked ? null : i.id)} onClick={(e) => e.stopPropagation()} />
@@ -304,7 +324,10 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
             )}
           </tbody>
         </table>
+      </CappedTableWrap>
       </div>
+      <GridPager {...paging.pager} singular="invoice" plural="invoices" />
+    </section>
 
       {dialog && inv && (
         <>
@@ -333,6 +356,6 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
           </div>
         </>
       )}
-    </div>
+    </>
   )
 }
