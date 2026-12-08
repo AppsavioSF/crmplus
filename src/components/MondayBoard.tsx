@@ -2,11 +2,11 @@
  *  Transporter Type Details and Transport Invoice. The data lives in the
  *  app's own database (src/lib/boards.ts); there is no monday connection. */
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from './Loading'
 import { supabase } from '../lib/supabase'
-import { loadBoard } from '../lib/boards'
+import { deleteItems, loadBoard } from '../lib/boards'
 
 export interface Cell { text: string; ids?: string[] }
 export interface Column { id: string; title: string; type: string; labels?: string[]; boardIds?: string[]; settings?: Record<string, unknown> }
@@ -25,6 +25,7 @@ export function MondayBoardPage({
   tabs,
   headers,
   arrange,
+  enrich,
 }: {
   board: BoardKey
   title: string
@@ -37,9 +38,14 @@ export function MondayBoardPage({
   headers?: Record<string, string>
   /** The main table's columns, rearranged or trimmed (default: the board's own order). */
   arrange?: (columns: Column[]) => Column[]
+  /** Adds to the loaded board before it is shown (e.g. worked-out columns). */
+  enrich?: (data: BoardData) => Promise<BoardData>
 }) {
   const { canAny } = useAuth()
   const allowed = canAny('order.read', 'order.manage')
+  const canDelete = canAny('order.manage')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
   const [data, setData] = useState<BoardData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -47,12 +53,16 @@ export function MondayBoardPage({
   const [loadedAt, setLoadedAt] = useState<Date | null>(null)
   const [tab, setTab] = useState(0)
 
+  const enrichRef = useRef(enrich)
+  enrichRef.current = enrich
   const load = useCallback(async () => {
     setError(null)
     setLoading(true)
     try {
-      setData(await loadBoard(board))
+      const loaded = await loadBoard(board)
+      setData(enrichRef.current ? await enrichRef.current(loaded) : loaded)
       setLoadedAt(new Date())
+      setSelected(new Set())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the board')
     } finally {
@@ -77,6 +87,21 @@ export function MondayBoardPage({
   const rows = (data?.items ?? []).filter(
     (it) => !term || it.name.toLowerCase().includes(term) || Object.values(it.values).some((v) => v.text.toLowerCase().includes(term)),
   )
+
+  async function removeSelected() {
+    if (!data || selected.size === 0) return
+    const n = selected.size
+    if (!window.confirm(`Delete ${n} item${n === 1 ? '' : 's'}? This cannot be undone.`)) return
+    setDeleting(true)
+    try {
+      await deleteItems((data as BoardData & { boardId: string }).boardId, [...selected])
+      await load()
+    } catch (e) {
+      window.alert(e instanceof Error ? `Could not delete: ${e.message}` : 'Could not delete.')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <div className="ttd-page">
@@ -126,7 +151,18 @@ export function MondayBoardPage({
             </button>
             {loadedAt && !loading && <span className="small muted">Updated {loadedAt.toLocaleTimeString()}</span>}
           </div>
-          <BoardTable columns={arrange ? arrange(data.columns) : data.columns} items={rows} boardId={(data as BoardData & { boardId?: string }).boardId} headers={headers} />
+          <BoardTable columns={arrange ? arrange(data.columns) : data.columns} items={rows} boardId={(data as BoardData & { boardId?: string }).boardId} headers={headers} selected={canDelete ? selected : undefined} onSelect={setSelected} />
+          {selected.size > 0 && (
+            <div className="mb-selbar" role="region" aria-label="Selected items">
+              <span className="mb-selcount">{selected.size}</span>
+              <span className="mb-sellabel">Item{selected.size === 1 ? '' : 's'} selected</span>
+              <button type="button" className="mb-selbtn" disabled={deleting} onClick={() => void removeSelected()}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+              <button type="button" className="mb-selclose" aria-label="Clear selection" onClick={() => setSelected(new Set())}>×</button>
+            </div>
+          )}
         </>
       ) : null}
     </div>
@@ -182,7 +218,30 @@ function FileCell({ cell, boardId, itemId }: { cell: Cell | undefined; boardId?:
 }
 
 /** Board rows as a table: the given columns, in the given order. */
-export function BoardTable({ columns, items, boardId, headers }: { columns: Column[]; items: Item[]; boardId?: string; headers?: Record<string, string> }) {
+export function BoardTable({
+  columns,
+  items,
+  boardId,
+  headers,
+  selected,
+  onSelect,
+}: {
+  columns: Column[]
+  items: Item[]
+  boardId?: string
+  headers?: Record<string, string>
+  /** Row checkboxes (as monday's), when given. */
+  selected?: Set<string>
+  onSelect?: (s: Set<string>) => void
+}) {
+  const pick = !!selected && !!onSelect
+  const allOn = pick && items.length > 0 && items.every((it) => selected!.has(it.id))
+  const toggle = (id: string) => {
+    const s = new Set(selected)
+    if (s.has(id)) s.delete(id)
+    else s.add(id)
+    onSelect?.(s)
+  }
   const head = (c: Column) => {
     const t = c.type === 'name' ? 'Item' : c.title
     return headers?.[t] ?? t
@@ -192,6 +251,11 @@ export function BoardTable({ columns, items, boardId, headers }: { columns: Colu
       <table>
         <thead>
           <tr>
+            {pick && (
+              <th className="mb-check">
+                <input type="checkbox" aria-label="Select all rows" checked={allOn} onChange={() => onSelect!(allOn ? new Set() : new Set(items.map((it) => it.id)))} />
+              </th>
+            )}
             {columns.map((c) => (
               <th key={c.id}>{head(c)}</th>
             ))}
@@ -200,14 +264,30 @@ export function BoardTable({ columns, items, boardId, headers }: { columns: Colu
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="empty" colSpan={Math.max(columns.length, 1)}>No rows.</td>
+              <td className="empty" colSpan={Math.max(columns.length + (pick ? 1 : 0), 1)}>No rows.</td>
             </tr>
           ) : (
             items.map((it) => (
-              <tr key={it.id}>
+              <tr key={it.id} className={pick && selected!.has(it.id) ? 'mb-row-on' : undefined}>
+                {pick && (
+                  <td className="mb-check">
+                    <input type="checkbox" aria-label={`Select ${it.name}`} checked={selected!.has(it.id)} onChange={() => toggle(it.id)} />
+                  </td>
+                )}
                 {columns.map((c) => (
                   <td key={c.id} className="ttd-cell">
-                    {c.type === 'name' ? it.name : c.type === 'file' ? <FileCell cell={it.values[c.id]} boardId={boardId} itemId={it.id} /> : it.values[c.id]?.text || '—'}
+                    {c.type === 'name' ? (
+                      it.name
+                    ) : c.type === 'file' ? (
+                      <FileCell cell={it.values[c.id]} boardId={boardId} itemId={it.id} />
+                    ) : c.type === 'checkbox' ? (
+                      // a ticked checkbox shows a green tick, as on monday; unticked is blank
+                      it.values[c.id]?.text && it.values[c.id]!.text !== 'false' ? (
+                        <svg className="mb-tick" viewBox="0 0 24 24" role="img" aria-label="Yes"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                      ) : null
+                    ) : (
+                      it.values[c.id]?.text || '—'
+                    )}
                   </td>
                 ))}
               </tr>

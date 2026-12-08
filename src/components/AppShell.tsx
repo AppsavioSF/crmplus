@@ -131,6 +131,7 @@ const NAV: NavSection[] = [
       { to: '/audit', label: 'Audit log', icon: I.audit, permission: 'audit.view' },
       { to: '/transporter-type-details', label: 'Transporter Type Details', icon: I.truck, anyOf: ORDER },
       { to: '/transport-invoices', label: 'Transport Invoice', icon: I.truck, anyOf: ORDER },
+      { to: '/transport-payments', label: 'Transport Payments', icon: I.cash, anyOf: ORDER },
       { to: '/automation-log', label: 'Automation log', icon: I.audit, permission: 'audit.view' },
     ],
   },
