@@ -32,10 +32,10 @@ button.sub-tab {
 }
 .td-table { border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; background: var(--surface); }
 .td-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.td-table th { padding: 8px 12px; text-align: left; font: 600 12px/1 var(--body); color: var(--ink-3); border-bottom: 1px solid var(--border); background: var(--surface); }
-.td-table td { padding: 9px 12px; text-align: left; color: var(--ink-2); border-top: 1px solid var(--surface-3); vertical-align: top; }
+.td-table th { padding: 8px 12px; text-align: center; font: 600 12px/1 var(--body); color: var(--ink-3); border-bottom: 1px solid var(--border); background: var(--surface); }
+.td-table td { padding: 9px 12px; text-align: center; color: var(--ink-2); border-top: 1px solid var(--surface-3); vertical-align: top; }
 .td-table tbody tr:first-child td { border-top: 0; }
-.td-table td.num, .td-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.td-table td.num, .td-table th.num { text-align: center; font-variant-numeric: tabular-nums; }
 .td-empty { margin: 0; padding: 18px 0; color: var(--ink-3); font-size: 13px; }
 .td-comment { display: grid; gap: 8px; margin-top: 16px; }
 .td-comment textarea { padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font: 400 14px/1.4 var(--body); resize: vertical; }
@@ -57,3 +57,5 @@ button.sub-tab {
 /* Task form: a full-width row inside the four column grid (checkbox with hint, long text). */
 .form-grid > .tk-wide { grid-column: 1 / -1; }
 .check-hint { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+/* the Subitems table in a task: headers and values centred, like the other Tasks tables */
+.td-section table :is(th, td), .td-section table :is(th, td):is(.left, .right, .num) { text-align: center; vertical-align: middle; }

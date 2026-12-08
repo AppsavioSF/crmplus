@@ -19,7 +19,6 @@ import { Field } from '../../components/PartyForms'
 import { RowActionMenu, type RowAction } from '../../components/RowActionMenu'
 import { StatusPill } from '../../components/StatusPill'
 import { pushToast } from '../../components/Toast'
-import { downloadCSV, toCSV } from '../../lib/csv'
 import { formatDate } from '../../lib/format'
 import { errMessage } from '../../lib/party'
 import { CHEQUE_STATUS_OPTIONS, CHEQUE_STATUS_TONE, formatMoney, todayIST } from '../../lib/tasks'
@@ -213,30 +212,6 @@ export function ChequeQueue({ createRequest = 0 }: { createRequest?: number } = 
     if (!data || data.length === 0) return pushToast('error', 'Your account cannot delete this cheque.')
     pushToast('success', `Cheque ${c.cheque_no} deleted.`)
     await load()
-  }
-
-  function exportCSV() {
-    const cols = COLUMNS.filter((col) => col.key !== 'actions')
-    const flat = shown.map((c) => {
-      const t = c.task_id ? linked[c.task_id] : undefined
-      const cells: Record<string, string> = {
-        name: `${c.cheque_no}${c.buyer?.name ? ` - ${c.buyer.name}` : ''}`,
-        accounts: t?.accounts_staff_id ? (names[t.accounts_staff_id] ?? '') : '',
-        person: (t?.assigned_to ?? c.collected_by) ? (names[(t?.assigned_to ?? c.collected_by) as string] ?? '') : '',
-        buyer: c.buyer?.name ?? '',
-        invoice_no: c.invoice_no ?? '',
-        cheque_no: c.cheque_no,
-        cheque_bank: c.bank_name ?? '',
-        cheque_date: c.cheque_date ?? '',
-        cheque_amount: String(c.amount),
-        proof: c.photo_path ? 'yes' : 'no',
-        deposit_status: CHEQUE_STATUS_OPTIONS.find((o) => o.value === c.status)?.label ?? c.status,
-        cheque_notes: c.notes ?? '',
-        gps: mapUrl(t) ?? '',
-      }
-      return Object.fromEntries(cols.map((col) => [col.label, cells[col.key] ?? '']))
-    })
-    downloadCSV(`cheques-${today}.csv`, toCSV(cols.map((col) => col.label), flat))
   }
 
   function actionsFor(c: ChequeRow): RowAction[] {
@@ -449,9 +424,6 @@ export function ChequeQueue({ createRequest = 0 }: { createRequest?: number } = 
         onFilter={(name, value) => setFilters((prev) => ({ ...prev, [name]: value }))}
         onClear={() => setFilters((prev) => ({ ...prev, by: '', buyer: '' }))}
       >
-        <button type="button" className="btn" disabled={shown.length === 0} onClick={exportCSV}>
-          Export CSV
-        </button>
       </GridToolbar>
 
       {loadError && (
