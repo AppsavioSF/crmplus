@@ -177,5 +177,4 @@ revoke all on function public.delete_commission_payment(uuid) from public, anon;
 grant execute on function public.delete_commission_payment(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
-
 commit;

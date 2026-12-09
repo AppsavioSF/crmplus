@@ -45,6 +45,7 @@ import {
 } from '../../lib/tasks'
 import { useProfileNameMap, useProfileOptions, useTaskTypes } from '../../lib/taskData'
 import { TaskForm } from './TaskForm'
+import { TaskReport } from './TaskReport'
 import '../../styles/tasks-queue.css'
 
 export type TaskRow = Task & {
@@ -240,6 +241,7 @@ export function TaskQueue({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Task | null>(null)
   const [reassign, setReassign] = useState<TaskRow | null>(null)
   const [bulkAssignee, setBulkAssignee] = useState('')
   const [bulkStatus, setBulkStatus] = useState('')
@@ -401,7 +403,7 @@ export function TaskQueue({
     {
       name: 'assignee',
       label: board ? board.personLabel : 'Assigned to',
-      allLabel: 'Anyone',
+      allLabel: board ? 'All people' : 'Anyone',
       options: people.map((p) => ({ value: p.id, label: p.label })),
     },
     {
@@ -681,6 +683,8 @@ export function TaskQueue({
   function actionsFor(t: TaskRow): RowAction[] {
     const list: RowAction[] = [{ label: 'Open', onSelect: () => onOpen(t.id) }]
     if (!(canManage || canWork)) return list
+    // Update Existing Record: the same form as New, filled with this record.
+    if (canManage) list.push({ label: 'Edit', onSelect: () => setEditing(t) })
 
     switch (board?.key) {
       case 'mill':
@@ -746,6 +750,16 @@ export function TaskQueue({
       }}
     />
     <section className="md-pane tk-card" aria-label={activeStatus.key ? activeStatus.label : (board?.title ?? view.label)}>
+      {editing && (
+        <TaskForm
+          task={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            onChanged()
+          }}
+        />
+      )}
       {creating && (
         <TaskForm
           defaultType={defaultType}
@@ -779,6 +793,7 @@ export function TaskQueue({
         onQuery={setSearch}
         searchPlaceholder={board ? 'Search name, buyer, supplier, invoice or order' : 'Search task no, title, buyer or order'}
         filters={filters}
+        quick={['assignee']}
         values={{ type, assignee, priority }}
         onFilter={(name, value) => {
           if (name === 'type') setType(value)
@@ -973,6 +988,7 @@ export function TaskQueue({
 
       <GridPager {...paging.pager} singular={SINGULAR} plural={PLURAL} />
     </section>
+    {board && <TaskReport board={board} rows={shown} />}
     </>
   )
 }

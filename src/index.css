@@ -683,6 +683,20 @@ tr.clickable { cursor: pointer; }
   cursor: pointer;
 }
 .gk-filter:hover { background: var(--surface-2); }
+/* A filter kept beside the search box (the Person filter), not inside the Filter panel. */
+.gk-quick {
+  height: 36px;
+  max-width: 11rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  padding: 0 8px;
+  font: 500 14px/1 var(--body);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  flex: none;
+}
+.gk-quick.on { border-color: var(--brand); color: var(--ink); box-shadow: 0 0 0 1px var(--brand); }
 .gk-filter.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
 .gk-count { background: var(--brand-ink); color: var(--brand); border-radius: 99px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
 .md-pane .gk-controls .btn { height: 36px; padding: 0 14px; font-weight: 600; border-radius: 6px; }

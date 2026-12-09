@@ -307,8 +307,9 @@ const commissionType = (v: string | null | undefined): ReactNode => (v ? COMMISS
 const COLS_KEY = 'crmplus.buyersSuppliers.hiddenColumns'
 
 /** Columns hidden until someone shows them: the fields the aligned layout no longer asks for (Location MDM,
- *  Category, Messenger, Short Name, Contact Person 3). They stay available in the Columns picker. */
-const DEFAULT_HIDDEN_COLS = ['cp3', 'cp3p', 'cp3e', 'location', 'category', 'short', 'msg']
+ *  Category, Messenger, Short Name). They stay available in the Columns picker. Contact Person 3 (Dispatch
+ *  Information) is on the form again, so its columns show. */
+const DEFAULT_HIDDEN_COLS = ['location', 'category', 'short', 'msg']
 
 function loadHiddenCols(): string[] {
   try {

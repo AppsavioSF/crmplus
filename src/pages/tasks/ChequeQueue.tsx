@@ -174,8 +174,8 @@ export function ChequeQueue({ createRequest = 0 }: { createRequest?: number } = 
     return [
       {
         name: 'by',
-        label: 'Collected by',
-        allLabel: 'Anyone',
+        label: 'Person',
+        allLabel: 'All people',
         options: byIds.map((id) => ({ value: id, label: names[id] ?? 'Unknown' })).sort((a, b) => a.label.localeCompare(b.label)),
       },
       {
@@ -445,6 +445,7 @@ export function ChequeQueue({ createRequest = 0 }: { createRequest?: number } = 
         onQuery={setSearch}
         searchPlaceholder="Search cheque no, bank, buyer or slip"
         filters={filterDefs}
+        quick={['by']}
         values={{ by: filters.by ?? '', buyer: filters.buyer ?? '' }}
         onFilter={(name, value) => setFilters((prev) => ({ ...prev, [name]: value }))}
         onClear={() => setFilters((prev) => ({ ...prev, by: '', buyer: '' }))}

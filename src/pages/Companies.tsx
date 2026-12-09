@@ -423,7 +423,7 @@ export default function Companies() {
                 <td className="small md-wrap md-address" style={{ whiteSpace: 'pre-line' }}>{company.address || '—'}</td>
                 <td className="mono small">{docCounts.get(company.id) ?? 0}/{COMPANY_DOC_LIMIT}</td>
                 <td className="mono small">{company.fax || '—'}</td>
-                <td className="mono small">{company.mobile || '—'}</td>
+                <td className="mono small">{formatPhone(company.mobile) || '—'}</td>
                 <td className="mono small">{formatPhone(company.phone_1) || '—'}</td>
                 <td className="mono small">{formatPhone(company.phone_2) || '—'}</td>
                 <td className="mono small">{formatPhone(company.phone_3) || '—'}</td>
@@ -563,7 +563,7 @@ function CompanyDrawer({ editing, companies, onClose, onDelete, onSaved, onDocsC
         phone_1: compactPhone(form.phone_1) || null,
         phone_2: compactPhone(form.phone_2) || null,
         phone_3: compactPhone(form.phone_3) || null,
-        mobile: form.mobile.trim() || null,
+        mobile: compactPhone(form.mobile) || null,
         fax: form.fax.trim() || null,
         email: form.email.trim() || null,
         tax_id: form.tax_id.trim().toUpperCase() || null,
@@ -640,9 +640,7 @@ function CompanyDrawer({ editing, companies, onClose, onDelete, onSaved, onDocsC
                 ))}
               </select>
             </Field>
-            <Field id="c-mobile" label="Mobile" error={show('c-mobile')} hint="Primary contact mobile, separate from the office lines.">
-              <input id="c-mobile" inputMode="numeric" value={form.mobile} placeholder="Mobile number" onChange={(e) => set('mobile', e.target.value)} />
-            </Field>
+            <PhoneField id="c-mobile" label="Mobile" value={form.mobile} onChange={(v) => set('mobile', v)} validate={() => null} error={show('c-mobile') ?? null} hint="Primary contact mobile, separate from the office lines." />
             <PhoneField id="c-phone1" label="Phone 1" value={form.phone_1} onChange={(v) => set('phone_1', v)} validate={() => null} error={show('c-phone1') ?? null} />
             <PhoneField id="c-phone2" label="Phone 2" value={form.phone_2} onChange={(v) => set('phone_2', v)} validate={() => null} error={show('c-phone2') ?? null} />
             <PhoneField id="c-phone3" label="Phone 3" value={form.phone_3} onChange={(v) => set('phone_3', v)} validate={() => null} error={show('c-phone3') ?? null} />

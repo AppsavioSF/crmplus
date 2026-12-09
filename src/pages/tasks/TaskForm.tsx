@@ -82,6 +82,7 @@ interface FormState {
   buyer_id: string
   supplier_id: string
   order_id: string
+  commission_invoice_id: string
   source_task_id: string
   amount: string
   mode: string
@@ -108,6 +109,7 @@ function toForm(task: Task | null | undefined, type: string, myId: string, manag
       buyer_id: task.buyer_id ?? '',
       supplier_id: task.supplier_id ?? '',
       order_id: task.order_id ?? '',
+      commission_invoice_id: task.commission_invoice_id ?? '',
       source_task_id: task.source_task_id ?? '',
       amount: Number(task.amount) > 0 ? String(task.amount) : '',
       mode: task.mode ?? '',
@@ -127,6 +129,7 @@ function toForm(task: Task | null | undefined, type: string, myId: string, manag
     buyer_id: '',
     supplier_id: '',
     order_id: '',
+    commission_invoice_id: '',
     source_task_id: '',
     amount: '',
     mode: '',
@@ -252,6 +255,87 @@ export function TaskForm({
   // A board without a title field (Cheque Collection) still names its task.
   const has = (c: CommonField) => common.includes(c) || (c === 'title' && Boolean(board))
   const fields = board?.fields ?? []
+
+  // Mill Invoice Delivery: the invoice number and date come from the chosen order, as monday mirrors them.
+  const isMill = board?.key === 'mill'
+  const [orderInvoice, setOrderInvoice] = useState<{ no: string | null; date: string | null } | null>(null)
+  useEffect(() => {
+    if (!isMill || !form.order_id || task?.dispatch_id) {
+      setOrderInvoice(null)
+      return
+    }
+    let live = true
+    void supabase
+      .from('orders')
+      .select('invoice_no,invoice_date')
+      .eq('id', form.order_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!live) return
+        const r = data as { invoice_no: string | null; invoice_date: string | null } | null
+        const no = r?.invoice_no?.trim() || null
+        const date = r?.invoice_date || null
+        setOrderInvoice(no || date ? { no, date } : null)
+        if (no || date) {
+          setForm((f) => ({
+            ...f,
+            details: { ...f.details, ...(no ? { invoice_no: no } : {}), ...(date ? { invoice_date: date } : {}) },
+          }))
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [isMill, form.order_id, task?.dispatch_id])
+
+  // Commission Invoice Delivery: link the commission invoice; its number, date and amount are filled from it.
+  const isCommission = board?.key === 'commission'
+  type InvoiceOption = { id: string; no: string; date: string; net: number; buyerId: string | null; partyType: string }
+  const [invoices, setInvoices] = useState<InvoiceOption[]>([])
+  useEffect(() => {
+    if (!isCommission) return
+    let live = true
+    void (async () => {
+      const [inv, taken] = await Promise.all([
+        supabase
+          .from('commission_invoices')
+          .select('id,invoice_no,invoice_date,net_amount,buyer_id,party_type,status')
+          .neq('status', 'cancelled')
+          .order('created_at', { ascending: false })
+          .limit(300),
+        supabase.from('tasks').select('commission_invoice_id').eq('task_type', 'commission_invoice_delivery').not('commission_invoice_id', 'is', null),
+      ])
+      if (!live) return
+      // An invoice that already has a delivery task (made automatically when it was generated) is not offered again.
+      const used = new Set(((taken.data ?? []) as { commission_invoice_id: string }[]).map((r) => r.commission_invoice_id))
+      const rows = (inv.data ?? []) as { id: string; invoice_no: string; invoice_date: string; net_amount: number; buyer_id: string | null; party_type: string }[]
+      setInvoices(
+        rows
+          .filter((r) => !used.has(r.id) || r.id === task?.commission_invoice_id)
+          .map((r) => ({ id: r.id, no: r.invoice_no, date: r.invoice_date, net: Number(r.net_amount), buyerId: r.buyer_id, partyType: r.party_type })),
+      )
+    })()
+    return () => {
+      live = false
+    }
+  }, [isCommission, task?.commission_invoice_id])
+  const linkedInvoice = isCommission && form.commission_invoice_id ? invoices.find((i) => i.id === form.commission_invoice_id) : undefined
+
+  function pickInvoice(id: string) {
+    const inv = invoices.find((i) => i.id === id)
+    setForm((f) => ({
+      ...f,
+      commission_invoice_id: id,
+      ...(inv
+        ? {
+            amount: String(inv.net),
+            buyer_id: inv.buyerId && !f.buyer_id ? inv.buyerId : f.buyer_id,
+            details: { ...f.details, invoice_no: inv.no, invoice_date: inv.date },
+          }
+        : {}),
+    }))
+  }
+
   const showType = !board || (!editing && !boardOfType(defaultType ?? ''))
   const hasAmountField = fields.some((f) => f.target === 'column' && f.key === 'amount')
   const hasModeField = fields.some((f) => f.target === 'column' && f.key === 'mode')
@@ -310,6 +394,7 @@ export function TaskForm({
       supplier_id: form.supplier_id || null,
       order_id: form.order_id || null,
       ...(isPayments && canManage ? { source_task_id: form.source_task_id || null } : {}),
+      ...(isCommission && canManage ? { commission_invoice_id: form.commission_invoice_id || null } : {}),
       amount: writesAmount ? (amountNum ?? 0) : Number(task?.amount ?? 0),
       mode: writesMode ? ((form.mode || null) as PaymentMode | null) : (task?.mode ?? null),
       notes: form.notes.trim() || null,
@@ -393,9 +478,19 @@ export function TaskForm({
     }
     // monday shows the invoice number and date of a mill delivery as calculated fields (mirrors of Dispatch and Billing).
     const mirrored = board?.key === 'mill' && Boolean(task?.dispatch_id) && (f.key === 'invoice_no' || f.key === 'invoice_date')
+    const fromOrder = (f.key === 'invoice_no' && Boolean(orderInvoice?.no)) || (f.key === 'invoice_date' && Boolean(orderInvoice?.date))
+    const fromInvoice = Boolean(linkedInvoice) && (f.key === 'invoice_no' || f.key === 'invoice_date')
+    const locked = mirrored || fromOrder || fromInvoice
+    const hint = mirrored
+      ? 'Calculated from Dispatch and Billing.'
+      : fromOrder
+        ? 'Filled from the chosen order.'
+        : fromInvoice
+          ? 'Filled from the linked commission invoice.'
+          : f.hint
     return (
-      <Field key={id} id={id} label={f.label} required={f.required} hint={mirrored ? 'Calculated from Dispatch and Billing.' : f.hint}>
-        <input id={id} type={f.kind === 'date' ? 'date' : 'text'} value={value} disabled={mirrored} onChange={(e) => onValue(e.target.value)} />
+      <Field key={id} id={id} label={f.label} required={f.required} hint={hint}>
+        <input id={id} type={f.kind === 'date' ? 'date' : 'text'} value={value} disabled={locked} onChange={(e) => onValue(e.target.value)} />
       </Field>
     )
   }
@@ -535,6 +630,21 @@ export function TaskForm({
               <Field id="tf-order" label="Order">
                 <select id="tf-order" value={form.order_id} onChange={(e) => set('order_id', e.target.value)}>
                   <OptionList options={orders} />
+                </select>
+              </Field>
+            )}
+            {isCommission && (
+              <Field id="tf-cinv" label="Commission Invoices" hint="Pick the commission invoice to fill its number, date and amount.">
+                <select id="tf-cinv" value={form.commission_invoice_id} disabled={!canManage} onChange={(e) => pickInvoice(e.target.value)}>
+                  <option value="">None</option>
+                  {form.commission_invoice_id && !linkedInvoice && (
+                    <option value={form.commission_invoice_id}>{text('invoice_no') || 'Linked invoice'}</option>
+                  )}
+                  {invoices.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.no} · {i.partyType === 'supplier' ? 'Supplier' : 'Buyer'} · {i.net.toLocaleString('en-IN')}
+                    </option>
+                  ))}
                 </select>
               </Field>
             )}
