@@ -351,6 +351,14 @@ tr.clickable { cursor: pointer; }
    border or group stripe of its own; the header above and the pager below close it. */
 .grid-card { padding: 0; }
 .grid-card > .gk-pager { border-radius: 0 0 var(--radius) var(--radius); }
+/* Commission Invoices: a plain table inside the card; every header and value centred, and the
+   Invoice No, Created Date and Party values kept on one line (the table scrolls sideways instead). */
+.ci-card > .table-wrap { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.ci-table th, .ci-table td, .ci-table th.right, .ci-table td.right { text-align: center; vertical-align: middle; }
+.ci-table .ci-invno, .ci-table .ci-date, .ci-table .ci-party { white-space: nowrap; }
+.ci-table th.ci-invno { min-width: 150px; }
+.ci-table th.ci-date { min-width: 130px; }
+.ci-table th.ci-party { min-width: 240px; }
 .board-flat .bgroup-table { border: 0; border-radius: 0; }
 /* More records than the flat board shows at once (Leads: 5): the table scrolls vertically in
    its own box, sideways scrolling still works, and the header row stays pinned on top. */
@@ -1097,8 +1105,6 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 .cell-clip { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 
 /* ---------- Transporter Type Details (monday board) ---------- */
-.ttd-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.ttd-tools .toolbar-search { max-width: 320px; }
 .ttd-cell { white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .ttd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .ttd-wide { grid-column: 1 / -1; }
@@ -1175,15 +1181,16 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 }
 
 /* ---------- monday board tabs and the Freight Invoice view ---------- */
-.mb-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -4px 0 16px; overflow-x: auto; }
-.mb-tab { padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.mb-tab.on { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
-.fi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
-.fi-head { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
-.fi-head h2 { font-size: 17px; font-weight: 600; margin: 0; }
-.fi-head .push { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .fi-table td, .fi-table th { white-space: nowrap; }
 .fi-table tr.on td { background: var(--brand-soft); }
+.fi-table th:first-child, .fi-table td:first-child { width: 40px; }
+/* Transporter Type Details and Transport Invoice (both tabs): every header and value centred,
+   each header on one line in full; columns grow to fit and the table scrolls sideways. */
+.ttd-board .bgroup-table th, .ttd-board .bgroup-table td { text-align: center; vertical-align: middle; white-space: nowrap; }
+.ttd-board .bgroup-table th { min-width: max-content; overflow: visible; text-overflow: clip; }
+.ttd-board .bgroup-table td.ttd-cell { max-width: 360px; }
+.ttd-board .bgroup-table .file-cell { justify-content: center; }
+.ttd-board .bgroup-table > table { width: max-content; min-width: 100%; }
 .fi-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .fi-badge.pending { background: var(--warn-soft); color: var(--warn); }
 .fi-badge.uploaded { background: var(--good-soft, #e7f6ec); color: var(--good); }
@@ -1293,10 +1300,13 @@ a.summary-card:hover { box-shadow: var(--shadow); }
 .md-page .md-pane th.md-actions, .md-page .md-pane td.md-actions, .md-page .md-pane td.empty { text-align: center; }
 .md-page .md-pane td.md-wrap { white-space: normal; }
 .md-page .md-pane td.md-address { min-width: 21rem; max-width: 33rem; }
-/* Tasks tables, aligned like Leads and Master Data: values on one line, left-aligned and
-   vertically centred; checkboxes, the Actions menu and the empty row centred. Long text
-   keeps its own clip/wrap classes (tk-clip, td-wrap). */
-.tk-card th, .tk-card td { white-space: nowrap; text-align: left; vertical-align: middle; }
+/* Tasks tables: values on one line; every header and value centred, horizontally and
+   vertically, whatever its own left/right/number class. Long text keeps its own clip/wrap
+   classes (tk-clip, td-wrap); a group label row stays on the left. */
+.tk-card th, .tk-card td { white-space: nowrap; text-align: center; vertical-align: middle; }
+.tk-page .tk-card :is(th, td):is(.left, .right, .num, .md-wrap) { text-align: center; }
+.tk-page .tk-card tr.group-row td { text-align: left; }
+.tk-card .tk-due { align-items: center; }
 .tk-card th:has(> input[type='checkbox']), .tk-card td:has(> input[type='checkbox']) { width: 1%; padding-left: 12px; padding-right: 12px; text-align: center; }
 .tk-card th.tk-actions, .tk-card td.tk-actions, .tk-card td.cq-actions-cell, .tk-card td.empty { text-align: center; }
 .drawer-ro { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; flex: 1; }
@@ -1864,3 +1874,102 @@ input.mono::placeholder, textarea.mono::placeholder { font-family: var(--body); 
 
 /* form controls never grow past their column (date/time inputs have a wide intrinsic width on phones) */
 .field input, .field select, .field textarea { min-width: 0; max-width: 100%; }
+
+/* row selection and the "Item selected" bar (Transporter Type Details, Transport Invoice) */
+.mb-check { width: 36px; text-align: center; }
+.mb-check input { width: 16px; height: 16px; cursor: pointer; accent-color: var(--brand); }
+tr.mb-row-on td { background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.mb-selbar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); max-width: calc(100vw - 32px); }
+.mb-selcount { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: #fff; font-weight: 600; }
+.mb-sellabel { font-size: 15px; margin-right: 12px; white-space: nowrap; }
+.mb-selbtn { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.mb-selbtn:hover:not(:disabled) { background: rgba(0, 0, 0, .05); }
+.mb-selbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.mb-selclose { border: 0; border-left: 1px solid var(--border); background: none; color: inherit; font-size: 22px; line-height: 1; padding: 0 0 0 14px; cursor: pointer; }
+
+/* checkbox column: monday's green tick */
+.mb-tick { width: 20px; height: 20px; display: block; margin: 0 auto; fill: none; stroke: #00c875; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Transport Payments */
+.tp-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tp-wide { grid-column: 1 / -1; }
+.tp-alloc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 8px; }
+.tp-alloc-sum { padding: 8px 14px 12px; margin: 0; }
+.tp-apply { width: 120px; text-align: right; }
+.tp-neg { color: var(--danger, #d33); }
+tr.tp-cancelled td { color: var(--ink-3, #999); text-decoration: line-through; }
+tr.tp-cancelled td:last-child, tr.tp-cancelled td:nth-last-child(2) { text-decoration: none; }
+.tp-st-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+.tp-st-tools .field { min-width: 200px; margin: 0; }
+.tp-st-actions { display: flex; gap: 8px; padding-bottom: 4px; }
+tr.tp-st-opening td, tr.tp-st-total td { background: var(--surface-2); }
+.ttd-page td.num, .ttd-page th.num { text-align: right; white-space: nowrap; }
+
+/* Statement of Accounts */
+.soa-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; padding: 14px 16px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.soa-filters .field { margin: 0; min-width: 170px; }
+.soa-filters .soa-buyer { min-width: 240px; }
+.soa-actions { display: flex; gap: 8px; margin-left: auto; padding-bottom: 2px; }
+.soa-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.soa-ico { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.soa-empty { display: grid; place-items: center; gap: 8px; padding: 56px 16px; color: var(--ink-3); background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius); text-align: center; }
+.soa-empty svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.soa-empty p { margin: 0; }
+.soa { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.soa-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border); }
+.soa-org { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); }
+.soa-title { margin: 0; font-size: 21px; font-weight: 700; color: var(--ink); }
+.soa-meta { display: flex; flex-wrap: wrap; gap: 28px; margin: 0; }
+.soa-meta dt { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
+.soa-meta dd { margin: 3px 0 0; font-size: 14px; color: var(--ink); }
+.soa-meta .soa-buyername { font-weight: 700; font-size: 15px; }
+.soa-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 18px 24px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.soa-stat { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.soa-stat span { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
+.soa-stat strong { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.soa-stat-key { background: var(--brand); border-color: var(--brand); }
+.soa-stat-key span { color: rgba(255, 255, 255, .75); }
+.soa-stat-key strong { color: #fff; }
+.soa-good { color: var(--good) !important; }
+.soa-tablewrap { overflow-x: auto; }
+.soa-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.soa-table th { padding: 11px 16px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); text-align: left; border-bottom: 1px solid var(--border); background: var(--surface); }
+.soa-table td { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--ink); vertical-align: middle; }
+.soa-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.soa-table tbody tr:hover td { background: var(--surface-2); }
+.soa-date { white-space: nowrap; color: var(--ink-2); }
+.soa-tag { display: inline-block; min-width: 62px; margin-right: 10px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; text-align: center; }
+.soa-invoice { background: var(--brand-soft); color: var(--brand); }
+.soa-receipt, .soa-earlier { background: var(--good-soft); color: var(--good); }
+.soa-ref { font-weight: 600; }
+.soa-detail { margin-left: 8px; font-size: 12.5px; color: var(--ink-3); }
+.soa-bal { font-weight: 600; }
+.soa-opening td { color: var(--ink-3); font-style: italic; }
+.soa-none { padding: 28px 16px !important; text-align: center; color: var(--ink-3) !important; }
+.soa-total td { font-weight: 700; border-top: 2px solid var(--border-strong); background: var(--surface-2); }
+.soa-closing td { font-weight: 700; font-size: 15px; color: var(--brand); background: var(--brand-soft); border-bottom: 0; }
+.soa-foot { margin: 0; padding: 12px 24px; font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--border); }
+@media (max-width: 760px) {
+  .soa-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .soa-actions { margin-left: 0; }
+  .soa-head, .soa-summary { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Transport Payments: the statement inside its card */
+.tp-soa-body{padding:16px 20px 20px}
+/* Transport Payments: the Cancel payment pop-up */
+.tp-cx-card { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.tp-cx-card > div { min-width: 0; }
+.tp-cx-card dt { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.tp-cx-card dd { margin: 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.tp-cx-card .tp-cx-wide { grid-column: 1 / -1; }
+.tp-cx-card .tp-cx-amt { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding-top: 10px; border-top: 1px dashed var(--border); }
+.tp-cx-card .tp-cx-amt dd { font-size: 17px; font-weight: 700; }
+.tp-cx-warn { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; line-height: 1.45; }
+.tp-cx-warn svg { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tp-cx-field { margin: 0; }
+.tp-cx-field label { font-weight: 600; }
+.tp-cx-req { color: var(--crit); }
+.tp-cx-btn { background: var(--crit); border-color: var(--crit); color: #fff; }
+.tp-cx-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.tp-cx-btn:disabled { opacity: .55; cursor: not-allowed; }

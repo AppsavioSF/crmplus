@@ -21,12 +21,11 @@ import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { DealFormModal, mapsUrl } from '../components/DealFormModal'
 import { useSelection } from '../components/ListTools'
-import { Board, PersonCell, DownloadIcon, StatusPill, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
+import { Board, PersonCell, StatusPill, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { MIRROR_PARTY_COLS, cell, type MirrorParty } from '../components/board/mirrors'
 import { BoardTabs } from '../components/board/BoardTabs'
 import { bulkDelete, deleteSummary } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
 import { formatShortDate } from '../lib/format'
 import {
@@ -38,11 +37,6 @@ const PARTY_COLS = MIRROR_PARTY_COLS
 type Company = { id: string; name: string; is_home: boolean; is_active: boolean; phone_1?: string | null; mobile?: string | null }
 type Person = { id: string; name: string }
 type DealLineRow = { deal_id: string; line_no: number; count_id: string | null; quantity: number | null; uom: string; bag_weight: number | null; final_rate: number | null }
-
-const CSV_COLUMNS = [
-  'deal_no', 'status', 'buyer', 'supplier', 'count', 'quantity', 'uom', 'bag_weight', 'final_rate', 'total_weight', 'deal_value',
-  'buyer_commission_terms', 'buyer_commission', 'supplier_commission_terms', 'supplier_commission', 'owner', 'manager', 'created', 'notes',
-] as const
 
 /** Statuses a deal can move to from `from`, matching crm_deals_status_guard. */
 function nextStatuses(d: Deal, canApprove: boolean, isAdmin: boolean): string[] {
@@ -259,23 +253,6 @@ export default function Deals() {
     setBusy(false)
   }
 
-  function exportCSV() {
-    const list = (selection.chosen.length > 0 ? shown.filter((x) => selection.isSelected(x.id)) : shown).map((x) => ({
-      ...x,
-      status: dealStatus(x.status).label,
-      buyer: (x.buyer_id ? buyerName.get(x.buyer_id) ?? '' : ''),
-      supplier: x.supplier_id ? supplierName.get(x.supplier_id) ?? '' : '',
-      count: countName.get(x.count_id ?? '') ?? '',
-      uom: uomLabel(x.uom),
-      buyer_commission_terms: commTerms(x.buyer_comm_basis, x.buyer_comm_value),
-      supplier_commission_terms: commTerms(x.supplier_comm_basis, x.supplier_comm_value),
-      owner: x.owner_id ? personName.get(x.owner_id) ?? '' : '',
-      manager: x.manager_id ? personName.get(x.manager_id) ?? '' : '',
-      created: x.created_at.slice(0, 10),
-    }))
-    downloadCSV(`deals-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(CSV_COLUMNS, list))
-  }
-
   if (!deals) return <Loading label="Loading deals" />
 
   const groups: BoardGroup[] = DEAL_GROUPS
@@ -401,9 +378,6 @@ export default function Deals() {
           onFilter={(_name, value) => setOwnerFilter(value)}
           onClear={() => setOwnerFilter('')}
         >
-          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-            <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : `${shown.length} shown`}
-          </button>
           {can('deal.delete') && chosen > 0 && (
             <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
           )}

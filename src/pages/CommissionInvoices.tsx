@@ -21,10 +21,11 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorBanner } from '../components/FormKit'
 import { Field } from '../components/PartyForms'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
+import { BoardTabs } from '../components/board/BoardTabs'
+import { CappedTableWrap } from '../components/CappedTableWrap'
 import { errMessage } from '../lib/party'
 import { searchKey } from '../lib/validate'
 import { formatDate } from '../lib/format'
-import { downloadCSV, toCSV } from '../lib/csv'
 import { todayIST } from '../lib/tasks'
 import { useProfileNames } from '../components/PartyExtras'
 import { COMM_BASES, commTerms } from '../lib/deals'
@@ -56,10 +57,6 @@ function partyName(inv: CommissionInvoiceRow, refs: Refs): string {
   if (inv.party_type === 'buyer') return refs.buyers.find((b) => b.id === inv.buyer_id)?.name ?? '—'
   return refs.buyers.find((b) => b.id === inv.buyer_id)?.name ?? '—'
 }
-
-const CSV_COLUMNS = ['invoice_no', 'date', 'party_type', 'party', 'business_unit', 'invoice_from_date', 'invoice_to_date', 'commission_type', 'commission_value',
-  'total_bags', 'total', 'add', 'deduct', 'tds', 'net_amount', 'round_off', 'payment_collected', 'payment_pending', 'payment_status', 'mode_of_payment',
-  'document_no', 'person', 'status', 'text', 'remarks', 'cancel_reason'] as const
 
 /** The bill's header block: the Business Unit's name, PAN, address, phones, fax, e-mail and bank details. */
 function unitOf(c: Company | undefined): BillUnit {
@@ -118,7 +115,8 @@ export default function CommissionInvoices() {
   const [banner, setBanner] = useState<{ kind: 'ok' | 'bad'; text: string } | null>(null)
   const [query, setQuery] = useState('')
   const [fParty, setFParty] = useState('')
-  const [fStatus, setFStatus] = useState('')
+  /** The status whose subtab is open. */
+  const [fStatus, setFStatus] = useState<InvoiceStatus>(INVOICE_STATUSES[0]!.value)
   const [fCompany, setFCompany] = useState('')
   const [fPayment, setFPayment] = useState('')
   const [creating, setCreating] = useState(false)
@@ -155,11 +153,11 @@ export default function CommissionInvoices() {
     if (fresh && fresh !== viewing) setViewing(fresh)
   }, [rows, viewing])
 
-  const filtered = useMemo(() => {
+  /** Invoices that match the search and the Filter popup, in every status (the subtab counts). */
+  const matching = useMemo(() => {
     const q = searchKey(query)
     return (rows ?? []).filter((x) => {
       if (fParty && (x.party_type ?? 'legacy') !== fParty) return false
-      if (fStatus && x.status !== fStatus) return false
       if (fCompany && x.company_id !== fCompany) return false
       if (fPayment) {
         const paid = Number(x.paid_amount ?? 0)
@@ -176,12 +174,19 @@ export default function CommissionInvoices() {
       ].join(' ')
       return searchKey(text).includes(q)
     })
-  }, [rows, query, fParty, fStatus, fCompany, fPayment, refs])
+  }, [rows, query, fParty, fCompany, fPayment, refs])
+  const statusCount = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const x of matching) n.set(x.status, (n.get(x.status) ?? 0) + 1)
+    return n
+  }, [matching])
+  // the open status subtab
+  const filtered = useMemo(() => matching.filter((x) => x.status === fStatus), [matching, fStatus])
+  const activeStatus = statusInfo(fStatus)
   const paging = usePaging(filtered, `${query}|${fParty}|${fStatus}|${fCompany}|${fPayment}`)
 
   const filterDefs: FilterDef[] = [
     { name: 'party', label: 'Party Type', allLabel: 'All party types', options: [...PARTY_TYPES.map((p) => ({ value: p.value, label: p.label })), { value: 'legacy', label: 'Old (one per order)' }] },
-    { name: 'status', label: 'Status', allLabel: 'All statuses', options: INVOICE_STATUSES.map((x) => ({ value: x.value, label: x.label })) },
     { name: 'payment', label: 'Payment', allLabel: 'All payments', options: [{ value: 'unpaid', label: 'Nothing collected' }, { value: 'part', label: 'Part paid' }, { value: 'paid', label: 'Fully paid' }] },
     { name: 'company', label: 'Business Unit', allLabel: 'All business units', options: refs.companies.filter((c) => c.is_active).map((c) => ({ value: c.id, label: c.name })) },
   ]
@@ -253,19 +258,6 @@ export default function CommissionInvoices() {
     await load()
   }
 
-  function exportCsv() {
-    const list = filtered.map((x) => ({
-      invoice_no: x.invoice_no ?? '', date: x.invoice_date, party_type: x.is_legacy ? 'Old (one per order)' : partyLabel(x.party_type), party: partyName(x, refs),
-      business_unit: refs.companies.find((c) => c.id === x.company_id)?.name ?? '', invoice_from_date: x.period_from ?? '', invoice_to_date: x.period_to ?? '',
-      commission_type: x.commission_basis ? COMM_BASES.find((b) => b.value === x.commission_basis)?.label ?? x.commission_basis : '', commission_value: x.commission_value ?? '',
-      total_bags: x.total_bags ?? '', total: x.commission_total ?? x.amount, add: x.is_legacy ? '' : x.add_amount, deduct: x.is_legacy ? '' : x.deduct_amount, tds: x.is_legacy ? '' : x.tds_amount,
-      net_amount: x.net_amount ?? x.amount, round_off: x.is_legacy ? '' : x.round_off, payment_collected: x.paid_amount, payment_pending: x.status === 'cancelled' ? '' : x.payment_pending,
-      payment_status: paymentState(x) === 'none' ? '' : PAYMENT_STATES[paymentState(x)].label, mode_of_payment: modeLabel(x.payment_mode), document_no: x.document_no ?? '',
-      person: x.created_by ? people[x.created_by] ?? '' : '', status: statusInfo(x.status).label, text: x.party_note ?? '', remarks: x.remarks ?? '', cancel_reason: x.cancel_reason ?? '',
-    }))
-    downloadCSV(`commission-invoices-${todayIST()}.csv`, toCSV(CSV_COLUMNS, list))
-  }
-
   // the menu entry is hidden for these roles; someone who types the address gets a plain answer, not an empty register
   if (!canManage && !can('commission.read')) {
     return (
@@ -280,8 +272,28 @@ export default function CommissionInvoices() {
 
   return (
     <>
+      <header className="page-head page-head-center">
+        <div>
+          <h1>Commission Invoices</h1>
+          <p className="page-sub">{rows.length} {rows.length === 1 ? 'invoice' : 'invoices'}</p>
+        </div>
+        {canManage && <button className="btn primary" type="button" onClick={() => setCreating(true)}>+ New commission invoice</button>}
+      </header>
+
+      <ErrorBanner message={error} />
+      <BannerToast banner={banner} onShown={() => setBanner(null)} />
+
+      <BoardTabs
+        variant="sub"
+        label="Commission invoice statuses"
+        tabs={INVOICE_STATUSES.map((s) => ({ key: s.value, label: s.label, count: statusCount.get(s.value) ?? 0 }))}
+        active={fStatus}
+        onChange={(k) => setFStatus(k as InvoiceStatus)}
+      />
+
+      <section className="card grid-card ci-card" aria-label={activeStatus.label}>
       <GridToolbar
-        title="Commission Invoices"
+        title={activeStatus.label}
         total={filtered.length}
         singular="invoice"
         plural="invoices"
@@ -289,25 +301,19 @@ export default function CommissionInvoices() {
         onQuery={setQuery}
         searchPlaceholder="Search invoice no., party, business unit, dates, amount or remarks"
         filters={filterDefs}
-        values={{ party: fParty, status: fStatus, payment: fPayment, company: fCompany }}
-        onFilter={(name, value) => { if (name === 'party') setFParty(value); else if (name === 'status') setFStatus(value); else if (name === 'payment') setFPayment(value); else setFCompany(value) }}
-        onClear={() => { setFParty(''); setFStatus(''); setFPayment(''); setFCompany('') }}
-      >
-        <button className="btn" type="button" disabled={filtered.length === 0} onClick={exportCsv}>Export {filtered.length} as CSV</button>
-        {canManage && <button className="btn primary" type="button" onClick={() => setCreating(true)}>New commission invoice</button>}
-      </GridToolbar>
+        values={{ party: fParty, payment: fPayment, company: fCompany }}
+        onFilter={(name, value) => { if (name === 'party') setFParty(value); else if (name === 'payment') setFPayment(value); else setFCompany(value) }}
+        onClear={() => { setFParty(''); setFPayment(''); setFCompany('') }}
+      />
 
-      <ErrorBanner message={error} />
-      <BannerToast banner={banner} onShown={() => setBanner(null)} />
-
-      <div className="table-wrap">
-        <table>
+      <CappedTableWrap>
+        <table className="ci-table">
           <thead>
             <tr>
-              <th className="left md-sticky">Invoice No</th>
-              <th>Date</th>
+              <th className="ci-invno">Invoice No</th>
+              <th className="ci-date">Created Date</th>
               <th>Party Type</th>
-              <th>Party</th>
+              <th className="ci-party">Party</th>
               <th>Business Unit</th>
               <th>Invoice From Date</th>
               <th>Invoice To Date</th>
@@ -331,14 +337,14 @@ export default function CommissionInvoices() {
           </thead>
           <tbody>
             {paging.visible.length === 0 ? (
-              <tr><td colSpan={23} className="empty">{rows.length === 0 ? 'No commission invoices yet.' : 'No commission invoice matches this search.'}</td></tr>
+              <tr><td colSpan={23} className="empty">{rows.length === 0 ? 'No commission invoices yet.' : `No ${activeStatus.label} commission invoice matches this search or filter.`}</td></tr>
             ) : (
               paging.visible.map((x) => (
                 <tr key={x.id} className={x.status === 'cancelled' ? 'is-inactive' : undefined}>
-                  <td className="left md-sticky mono"><strong>{x.invoice_no}</strong></td>
-                  <td className="mono small">{formatDate(x.invoice_date)}</td>
+                  <td className="ci-invno mono"><strong>{x.invoice_no}</strong></td>
+                  <td className="ci-date mono small">{formatDate(x.invoice_date)}</td>
                   <td>{x.is_legacy ? <span className="chip">Old, per order</span> : partyLabel(x.party_type)}</td>
-                  <td>{partyName(x, refs)}</td>
+                  <td className="ci-party">{partyName(x, refs)}</td>
                   <td>{refs.companies.find((c) => c.id === x.company_id)?.name ?? '—'}</td>
                   <td className="mono small">{x.period_from ? formatDate(x.period_from) : '—'}</td>
                   <td className="mono small">{x.period_to ? formatDate(x.period_to) : '—'}</td>
@@ -391,8 +397,9 @@ export default function CommissionInvoices() {
             )}
           </tbody>
         </table>
-      </div>
+      </CappedTableWrap>
       <GridPager {...paging.pager} singular="invoice" plural="invoices" />
+      </section>
 
       {creating && (
         <NewInvoice

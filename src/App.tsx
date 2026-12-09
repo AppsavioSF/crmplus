@@ -31,6 +31,7 @@ import TransporterPayments from './pages/TransporterPayments'
 import TripSheets from './pages/TripSheets'
 import TransporterTypeDetails from './pages/TransporterTypeDetails'
 import TransportInvoices from './pages/TransportInvoices'
+import TransportPayments from './pages/TransportPayments'
 import StaffExpenses from './pages/StaffExpenses'
 import SalesDashboard from './pages/SalesDashboard'
 import BillingDashboard from './pages/BillingDashboard'
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="/trip-sheets" element={<TripSheets />} />
           <Route path="/transporter-type-details" element={<TransporterTypeDetails />} />
           <Route path="/transport-invoices" element={<TransportInvoices />} />
+          <Route path="/transport-payments" element={<TransportPayments />} />
           <Route path="/staff-expenses" element={<StaffExpenses />} />
           <Route path="/sales-dashboard" element={<SalesDashboard />} />
           <Route path="/billing-dashboard" element={<BillingDashboard />} />

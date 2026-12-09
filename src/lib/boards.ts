@@ -621,6 +621,39 @@ export async function createItem(boardId: string, name: string, columnValues: Re
   return { id: idData }
 }
 
+/** Deletes rows, as monday's "Delete" on selected items. The rows linked to
+ *  them (a trip's "Transport Invoice", an invoice's "link to Transporter Type
+ *  Details") drop the link; a trip with no invoice left is unticked. */
+export async function deleteItems(boardId: string, itemIds: string[]): Promise<void> {
+  if (!itemIds.length) return
+  const gone = new Set(itemIds)
+  const { error } = await supabase.from('board_items').delete().eq('board_id', boardId).in('item_id', itemIds)
+  if (error) throw new Error(error.message)
+  for (const other of [BOARD_IDS.ttd, BOARD_IDS.transport_invoice, TASK_BOARD_ID]) {
+    const board = await readBoard(other)
+    if (!board) continue
+    const relCols = board.columns.filter((c) => c.type === 'board_relation')
+    const tick = other === BOARD_IDS.ttd ? board.columns.find((c) => c.type === 'checkbox' && norm(c.title) === 'transportinvoice') : undefined
+    const invoiceCol = other === BOARD_IDS.ttd ? relCols.find((c) => norm(c.title) === 'transportinvoice') : undefined
+    for (const row of await readItems(other)) {
+      let changed = false
+      const values = { ...(row.values ?? {}) }
+      for (const col of relCols) {
+        const cell = values[col.id]
+        if (!cell?.ids?.some((id) => gone.has(id))) continue
+        const names = cell.text ? cell.text.split(', ') : []
+        const keep = cell.ids.map((id, i) => ({ id, name: names[i] })).filter((x) => !gone.has(x.id))
+        values[col.id] = { text: keep.map((x) => x.name).filter(Boolean).join(', '), ids: keep.map((x) => x.id) }
+        if (col === invoiceCol && keep.length === 0 && tick) values[tick.id] = { text: '' }
+        changed = true
+      }
+      if (!changed) continue
+      const { error: e } = await supabase.from('board_items').update({ values, updated_at: new Date().toISOString() }).eq('board_id', other).eq('item_id', row.item_id)
+      if (e) throw new Error(e.message)
+    }
+  }
+}
+
 /** What `createInvoiceTask` did: `task` = a real freight task in Tasks, `copy` = the old monday-shaped list (the database update
  *  for freight tasks has not been run), `none` = nothing could be made. `note` is a sentence for the screen. */
 export interface InvoiceTaskResult { mode: 'task' | 'copy' | 'none'; note: string }

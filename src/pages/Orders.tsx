@@ -28,24 +28,17 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { SubitemDialog, SUB_LABEL, type SubKind } from '../components/SubitemDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { BoardTabs } from '../components/board/BoardTabs'
-import { Board, PersonCell, DownloadIcon, StatusPicker, useStoredState, type BoardColumn } from '../components/board/Board'
+import { Board, PersonCell, StatusPicker, useStoredState, type BoardColumn } from '../components/board/Board'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { cell } from '../components/board/mirrors'
-import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
 import {
-  COMM_BASES, DNB_GROUPS, SUBITEM_STATUSES, dnbGroup, dispatchStatus, inr, rateText, saleTypeLabel, transportTypeLabel, uomLabel,
+  COMM_BASES, DNB_GROUPS, SUBITEM_STATUSES, dnbGroup, dispatchStatus, inr, rateText, transportTypeLabel, uomLabel,
 } from '../lib/deals'
 import { formatShortDate } from '../lib/format'
 
 type Named = { id: string; name: string }
 type ScRef = { id: string; sc_no: string }
-
-const CSV_COLUMNS = [
-  'order_no', 'sr_no', 'status', 'sales_confirmation', 'invoice_no', 'invoice_date', 'buyer', 'supplier', 'count', 'quantity', 'dispatched_qty', 'uom',
-  'final_rate', 'total_weight', 'order_value', 'buyer_commission', 'supplier_commission', 'cgst_pct', 'insurance_pct', 'add_amount',
-  'deduct_amount', 'total_amount', 'round_off', 'sale_type', 'transport_type', 'transporter', 'vehicle_no',
-] as const
 
 export default function DispatchAndBilling() {
   const { can, me } = useAuth()
@@ -216,22 +209,6 @@ export default function DispatchAndBilling() {
     await load()
   }
 
-  function exportCSV() {
-    const list = shown.map((x) => ({
-      ...x,
-      status: dispatchStatus(x.dispatch_status).label,
-      sales_confirmation: scs.get(x.sales_confirmation_id) ?? '',
-      buyer: buyerName.get(x.buyer_id) ?? '',
-      supplier: supplierName.get(x.supplier_id) ?? '',
-      count: countName.get(x.count_id) ?? '',
-      uom: uomLabel(x.uom),
-      sale_type: saleTypeLabel(x.sale_type),
-      transport_type: transportTypeLabel(x.transport_type),
-      transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '' : '',
-    }))
-    downloadCSV(`dispatch-and-billing-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(CSV_COLUMNS, list))
-  }
-
   if (!canRead) return <div className="card pad narrow-card">Your account does not have access to Dispatch and Billing.</div>
   if (!rows) return <Loading label="Loading Dispatch and Billing" />
 
@@ -367,9 +344,6 @@ export default function DispatchAndBilling() {
           onFilter={(name, value) => (name === 'sub' ? setSubFilter(value) : setOwnerFilter(value))}
           onClear={() => { setSubFilter(''); setOwnerFilter('') }}
         >
-          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-            <DownloadIcon />Export {shown.length} shown
-          </button>
           {/* the board puts its Columns button here */}
           <div className="board-cols-slot" />
         </GridToolbar>

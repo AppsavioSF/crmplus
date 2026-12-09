@@ -21,14 +21,13 @@ import type { CountRow, JobProcess, PaymentTerm, Transporter } from '../api/type
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { useSelection } from '../components/ListTools'
-import { Board, DownloadIcon, StatusPill, useStoredState, type BoardColumn } from '../components/board/Board'
+import { Board, StatusPill, useStoredState, type BoardColumn } from '../components/board/Board'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { MIRROR_PARTY_COLS, cell } from '../components/board/mirrors'
 import { bulkDelete, deleteSummary } from '../lib/bulk'
-import { downloadCSV, toCSV } from '../lib/csv'
 import { errMessage } from '../lib/party'
 import { formatDateTime, formatShortDate } from '../lib/format'
-import { SC_GROUPS, SC_STAGES, dispatchStatus, inr, rateText, saleTypeLabel, scGroup, scStage, uomLabel } from '../lib/deals'
+import { SC_GROUPS, SC_STAGES, dispatchStatus, inr, rateText, scGroup, scStage, uomLabel } from '../lib/deals'
 import { ScFormModal } from '../components/sc/ScFormModal'
 import { ConfirmDialog, DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
@@ -37,11 +36,6 @@ import { BoardTabs } from '../components/board/BoardTabs'
 import { ScPdfTab } from '../components/sc/ScPdfTab'
 import { ScDocIcons, type ScDocLite } from '../components/sc/ScDocIcons'
 import type { Company, Party, ScRow } from '../components/sc/scShared'
-
-const CSV_COLUMNS = [
-  'sc_no', 'confirmed_at', 'stage', 'sale_type', 'supplier', 'buyer', 'count', 'quantity', 'uom', 'bag_weight', 'total_weight', 'rate', 'sc_value',
-  'freight', 'price_basis', 'delivery_to', 'transporter', 'vehicle_no', 'delivery_schedule', 'execution_status', 'dispatch_billing', 'remarks',
-] as const
 
 export type ScItem = { id: string; order_no: string; dispatch_status: string; sales_confirmation_id: string }
 type ScLineRow = { sc_id: string; line_no: number; count_id: string; quantity: number; uom: string; bag_weight: number | null; rate: number | null }
@@ -248,23 +242,6 @@ export default function SalesConfirmations() {
     setBusy(false)
   }
 
-  function exportCSV() {
-    const list = (selection.chosen.length > 0 ? shown.filter((x) => selection.isSelected(x.id)) : shown).map((x) => ({
-      ...x,
-      stage: scStage(scGroup(x)).label,
-      sale_type: saleTypeLabel(x.sale_type),
-      supplier: x.supplier_id ? supplierName.get(x.supplier_id) ?? '' : '',
-      buyer: x.buyer_id ? buyerName.get(x.buyer_id) ?? '' : '',
-      count: x.count_id ? countName.get(x.count_id) ?? '' : '',
-      uom: uomLabel(x.uom),
-      delivery_to: x.job_process_id ? jobName.get(x.job_process_id) ?? '' : x.delivery_address ?? '',
-      transporter: x.transporter_id ? transporterName.get(x.transporter_id) ?? '' : '',
-      execution_status: exec.get(x.id)?.exec_status ?? '',
-      dispatch_billing: (items.get(x.id) ?? []).map((i) => i.order_no).join(' '),
-    }))
-    downloadCSV(`sales-confirmations-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(CSV_COLUMNS, list))
-  }
-
   if (!canRead) return <div className="card pad narrow-card">Your account does not have access to sales confirmations.</div>
   if (!rows) return <Loading label="Loading sales confirmations" />
 
@@ -430,9 +407,6 @@ export default function SalesConfirmations() {
           onFilter={(_name, value) => setOwnerFilter(value)}
           onClear={() => setOwnerFilter('')}
         >
-          <button className="btn" type="button" disabled={shown.length === 0} onClick={exportCSV}>
-            <DownloadIcon />Export {chosen > 0 ? `${chosen} selected` : `${shown.length} shown`}
-          </button>
           {canManage && chosen > 0 && (
             <button className="btn primary" type="button" onClick={() => setBulk(true)}>Send {chosen} selected</button>
           )}
