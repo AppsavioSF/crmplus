@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { Loading } from '../components/Loading'
 import { DeleteConfirmDialog } from '../components/ConfirmDialog'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
+import { DealImport } from '../components/DealImport'
 import { DealFormModal, mapsUrl } from '../components/DealFormModal'
 import { useSelection } from '../components/ListTools'
 import { Board, PersonCell, StatusPill, useStoredState, type BoardColumn, type BoardGroup } from '../components/board/Board'
@@ -378,6 +379,7 @@ export default function Deals() {
           onFilter={(_name, value) => setOwnerFilter(value)}
           onClear={() => setOwnerFilter('')}
         >
+          {canCreate && <DealImport ownerId={me?.id ?? null} buyers={buyers} suppliers={suppliers} counts={counts} onDone={async (text, kind) => { setBanner({ kind, text }); await load() }} />}
           {can('deal.delete') && chosen > 0 && (
             <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {chosen} selected</button>
           )}
