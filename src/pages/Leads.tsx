@@ -17,6 +17,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { LeadQuotationPage } from '../components/LeadQuotation'
 import { BoardTabs } from '../components/board/BoardTabs'
 import { LeadFormModal } from '../components/LeadFormModal'
+import { LeadImport } from '../components/LeadImport'
 import { LeadSubitems, type SubLine } from '../components/LeadSubitems'
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu'
 import { ConfirmDialog, DeleteConfirmDialog } from '../components/ConfirmDialog'
@@ -388,6 +389,7 @@ export default function Leads() {
           onFilter={(_name, value) => setOwnerFilter(value)}
           onClear={() => setOwnerFilter('')}
         >
+          {canManage && <LeadImport ownerId={me?.id ?? null} onDone={async (text, kind) => { setBanner({ kind, text }); await load() }} />}
           {can('lead.delete') && selection.chosen.length > 0 && (
             <button className="btn danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete {selection.chosen.length} selected</button>
           )}
