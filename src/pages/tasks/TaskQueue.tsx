@@ -22,7 +22,6 @@ import { RowActionMenu, type RowAction } from '../../components/RowActionMenu'
 import { StatusPill } from '../../components/StatusPill'
 import type { SummaryCard } from '../../components/SummaryCards'
 import { pushToast } from '../../components/Toast'
-import { downloadCSV, toCSV } from '../../lib/csv'
 import { formatDate, formatDateTime } from '../../lib/format'
 import { errMessage } from '../../lib/party'
 import { boardFor, boardStatusLabel, type BoardConfig, type ColumnKey } from '../../lib/taskBoards'
@@ -45,6 +44,7 @@ import {
 } from '../../lib/tasks'
 import { useProfileNameMap, useProfileOptions, useTaskTypes } from '../../lib/taskData'
 import { TaskForm } from './TaskForm'
+import { TaskReport } from './TaskReport'
 import '../../styles/tasks-queue.css'
 
 export type TaskRow = Task & {
@@ -64,11 +64,6 @@ const FILTER_LABEL: Record<string, string> = {
   payment_outstanding: 'Payment outstanding',
   mine: 'My tasks',
 }
-
-const CSV_COLUMNS = [
-  'task_no', 'title', 'type', 'buyer', 'order', 'assigned_to', 'due_date', 'status', 'priority',
-  'amount', 'amount_collected', 'balance',
-] as const
 
 const SINGULAR = 'task'
 const PLURAL = 'tasks'
@@ -240,6 +235,7 @@ export function TaskQueue({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Task | null>(null)
   const [reassign, setReassign] = useState<TaskRow | null>(null)
   const [bulkAssignee, setBulkAssignee] = useState('')
   const [bulkStatus, setBulkStatus] = useState('')
@@ -401,7 +397,7 @@ export function TaskQueue({
     {
       name: 'assignee',
       label: board ? board.personLabel : 'Assigned to',
-      allLabel: 'Anyone',
+      allLabel: board ? 'All people' : 'Anyone',
       options: people.map((p) => ({ value: p.id, label: p.label })),
     },
     {
@@ -652,35 +648,11 @@ export function TaskQueue({
     }
   }
 
-  function exportCSV() {
-    const list = selection.chosen.length > 0 ? shown.filter((t) => selection.isSelected(t.id)) : shown
-    const day = new Date().toISOString().slice(0, 10)
-    if (board) {
-      const cols = board.columns.filter((c) => c.key !== 'actions')
-      const records = list.map((t) => Object.fromEntries(cols.map((c) => [c.label, cell(c.key, t).text])))
-      downloadCSV(`${board.key}-${day}.csv`, toCSV(cols.map((c) => c.label), records))
-      return
-    }
-    const records = list.map((t) => ({
-      task_no: t.task_no,
-      title: t.title,
-      type: typeLabel.get(t.task_type) ?? t.task_type,
-      buyer: t.buyer?.name ?? '',
-      order: t.order?.order_no ?? '',
-      assigned_to: t.assigned_to ? (names[t.assigned_to] ?? '') : '',
-      due_date: t.due_date,
-      status: STATUS_LABEL[t.status],
-      priority: PRIORITY_LABEL[t.priority],
-      amount: t.amount,
-      amount_collected: t.amount_collected,
-      balance: balanceOf(t),
-    }))
-    downloadCSV(`tasks-${day}.csv`, toCSV(CSV_COLUMNS, records))
-  }
-
   function actionsFor(t: TaskRow): RowAction[] {
     const list: RowAction[] = [{ label: 'Open', onSelect: () => onOpen(t.id) }]
     if (!(canManage || canWork)) return list
+    // Update Existing Record: the same form as New, filled with this record.
+    if (canManage) list.push({ label: 'Edit', onSelect: () => setEditing(t) })
 
     switch (board?.key) {
       case 'mill':
@@ -746,6 +718,16 @@ export function TaskQueue({
       }}
     />
     <section className="md-pane tk-card" aria-label={activeStatus.key ? activeStatus.label : (board?.title ?? view.label)}>
+      {editing && (
+        <TaskForm
+          task={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            onChanged()
+          }}
+        />
+      )}
       {creating && (
         <TaskForm
           defaultType={defaultType}
@@ -779,6 +761,7 @@ export function TaskQueue({
         onQuery={setSearch}
         searchPlaceholder={board ? 'Search name, buyer, supplier, invoice or order' : 'Search task no, title, buyer or order'}
         filters={filters}
+        quick={['assignee']}
         values={{ type, assignee, priority }}
         onFilter={(name, value) => {
           if (name === 'type') setType(value)
@@ -791,9 +774,6 @@ export function TaskQueue({
           setPriority('')
         }}
       >
-        <button className="btn" type="button" onClick={exportCSV} disabled={shown.length === 0}>
-          {selection.chosen.length > 0 ? `Export ${selection.chosen.length}` : 'Export'}
-        </button>
       </GridToolbar>
 
       {filter && FILTER_LABEL[filter] && (
@@ -962,9 +942,6 @@ export function TaskQueue({
             </>
           )}
           <span className="bulk-sep" />
-          <button className="btn" type="button" onClick={exportCSV}>
-            Export CSV
-          </button>
           <button className="btn" type="button" onClick={selection.clear}>
             Clear
           </button>
@@ -973,6 +950,7 @@ export function TaskQueue({
 
       <GridPager {...paging.pager} singular={SINGULAR} plural={PLURAL} />
     </section>
+    {board && <TaskReport board={board} rows={shown} />}
     </>
   )
 }

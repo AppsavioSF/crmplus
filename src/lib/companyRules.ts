@@ -3,7 +3,7 @@
  *  the fields appear, so the first one can be focused. */
 
 import type { Company } from '../api/types'
-import { isGst, isMobile } from './party'
+import { isGst } from './party'
 import { companyPhoneProblem } from './phone'
 import { findDuplicate, isCurrency, isEmail, isPan, nameKey, nameProblem, panMatchesGst, requireText, type FieldErrors } from './validate'
 
@@ -41,7 +41,7 @@ export function companyErrors(input: CompanyRuleInput, others: readonly Company[
   requireText(e, 'c-email', input.email, 'Email is required.')
   if (!e['c-email'] && !isEmail(input.email)) e['c-email'] = 'Enter a valid email, like name@company.com.'
 
-  if (input.mobile.trim() && !isMobile(input.mobile)) e['c-mobile'] = 'Mobile numbers are 10 digits, without +91 or a leading 0.'
+  { const problem = companyPhoneProblem(input.mobile); if (problem) e['c-mobile'] = problem }
   ;(['phone_1', 'phone_2', 'phone_3'] as const).forEach((k, i) => {
     const problem = companyPhoneProblem(input[k])
     if (problem) e[`c-phone${i + 1}`] = problem

@@ -10,6 +10,7 @@ import AutomationLog from './pages/AutomationLog'
 import ChangePassword from './pages/ChangePassword'
 import ForgotPassword from './pages/ForgotPassword'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Design = lazy(() => import('./pages/Design'))
 import Login from './pages/Login'
 import MasterData from './pages/MasterData'
 import PendingConfirmations from './pages/PendingConfirmations'
@@ -30,6 +31,7 @@ import TransporterPayments from './pages/TransporterPayments'
 import TripSheets from './pages/TripSheets'
 import TransporterTypeDetails from './pages/TransporterTypeDetails'
 import TransportInvoices from './pages/TransportInvoices'
+import TransportPayments from './pages/TransportPayments'
 import StaffExpenses from './pages/StaffExpenses'
 import SalesDashboard from './pages/SalesDashboard'
 import BillingDashboard from './pages/BillingDashboard'
@@ -78,6 +80,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route index element={<Suspense fallback={<Loading label="Loading your dashboard" />}><Dashboard /></Suspense>} />
           <Route path="/account" element={<Account />} />
+          <Route path="/design" element={<Suspense fallback={null}><Design /></Suspense>} />
           <Route element={<RequirePermission permission="user.manage" />}>
             <Route path="/users" element={<Users />} />
             <Route path="/staff-efficiency" element={<StaffEfficiency />} />
@@ -117,6 +120,7 @@ export default function App() {
           <Route path="/trip-sheets" element={<TripSheets />} />
           <Route path="/transporter-type-details" element={<TransporterTypeDetails />} />
           <Route path="/transport-invoices" element={<TransportInvoices />} />
+          <Route path="/transport-payments" element={<TransportPayments />} />
           <Route path="/staff-expenses" element={<StaffExpenses />} />
           <Route path="/sales-dashboard" element={<SalesDashboard />} />
           <Route path="/billing-dashboard" element={<BillingDashboard />} />

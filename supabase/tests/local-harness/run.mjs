@@ -41,12 +41,14 @@ await run('grants', `grant all on all tables in schema public to authenticated; 
 if (!process.env.FIX) await run('migration 20261120151000 mill invoice edit fix', mig('20261120151000_mill_invoice_edit_no_duplicate.sql'))
 
 await run('migration 20261120160000 cheque and payment collection', mig('20261120160000_cheque_and_payment_collection_automations.sql'))
+await run('migration 20261209100000 proof before done', mig('20261209100000_task_proof_before_done.sql'))
 
 // idempotency: apply my migrations a second time
 await run('re-run 20261120100000 (idempotency)', mig('20261120100000_task_rules_monday_timing.sql'))
 await run('re-run 20261120150000 (idempotency)', mig('20261120150000_cheque_collected_notify_on_any_update.sql'))
 await run('re-run 20261120151000 (idempotency)', mig('20261120151000_mill_invoice_edit_no_duplicate.sql'))
 await run('re-run 20261120160000 (idempotency)', mig('20261120160000_cheque_and_payment_collection_automations.sql'))
+await run('re-run 20261209100000 (idempotency)', mig('20261209100000_task_proof_before_done.sql'))
 
 // test files: strip begin/rollback and turn NOTICE passes into rows we can read
 const files = process.argv.slice(2)

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 const db = new PGlite()
 const mig = fs.readFileSync(new URL('../../migrations/20261125170000_commission_invoice_register.sql', import.meta.url), 'utf8')
 const mig2 = fs.readFileSync(new URL('../../migrations/20261201190000_commission_invoice_line_entry_no.sql', import.meta.url), 'utf8')
+const mig3 = fs.readFileSync(new URL('../../migrations/20261207100000_commission_invoice_qa_fixes.sql', import.meta.url), 'utf8')
 let pass = 0, fail = 0
 const ok = (name, cond, extra = '') => { if (cond) { pass++; console.log('PASS', name) } else { fail++; console.log('FAIL', name, extra) } }
 const q = async (sql) => (await db.query(sql)).rows
@@ -421,6 +422,76 @@ ok('older lines get the entry number from their dispatch entry', (await q(`selec
 await db.exec(`select public.cancel_commission_invoice('${eInv}', 'test')`)
 await db.exec(`delete from order_dispatches where id = '${E2}'`)
 ok('the number stays on the line when its entry is removed', (await q(`select count(*)::int n from commission_invoice_lines where invoice_id='${eInv}' and entry_no = 'DSP-T-0002'`))[0].n === 1)
+
+
+// ---- the QA fixes of 7 Dec 2026 (migration 20261207100000)
+await as(admin)
+err = await fails(mig3); ok('QA-fixes migration runs', err === null, err)
+err = await fails(mig3); ok('QA-fixes migration runs a second time', err === null, err)
+let qn = 20
+const mkQa = async (comm = 1000) => {
+  qn++
+  const o = await id(`insert into orders(order_no, buyer_id, supplier_id, company_id, count_id, quantity, uom, buyer_comm_basis, buyer_comm_value) values ('ORD-Q${qn}', '${B1}', '${S1}', '${C1}', '${CNT}', 5, 'BAGS', 'pct', 1) returning id`)
+  return id(`insert into order_dispatches(order_id, quantity, invoice_date, invoice_no, entry_value, total_weight, buyer_commission) values ('${o}', 5, '2026-11-15', 'DI-Q${qn}', ${comm * 100}, 250, ${comm}) returning id`)
+}
+const dQ = await mkQa()
+err = await fails(create({ dispatch_ids: [dQ], invoice_date: '' }))
+ok('a blank invoice date is refused', err && err.includes('invoice date is required'), err)
+err = await fails(create({ dispatch_ids: [dQ], invoice_date: '2999-01-01' }))
+ok('a future invoice date is refused', err && err.includes('cannot be in the future'), err)
+const qa1 = (await q(create({ dispatch_ids: [dQ], add_amount: 10.456, deduct_amount: 0.004, tds_amount: 1.005, round_off: -0.456 })))[0].id
+let rq = (await q(`select invoice_date::text d, add_amount, deduct_amount, tds_amount, round_off, net_amount from commission_invoices where id='${qa1}'`))[0]
+ok('leaving the date out of the call still means today', rq.d.length === 10)
+ok('Add, Deduct, TDS and Round Off are rounded to 2 decimals', Number(rq.add_amount) === 10.46 && Number(rq.deduct_amount) === 0 && Number(rq.tds_amount) === 1.01 && Number(rq.round_off) === -0.46, JSON.stringify(rq))
+ok('the stored net has 2 decimals: 1000 + 10.46 - 0 = 1010.46', Number(rq.net_amount) === 1010.46, JSON.stringify(rq))
+await db.exec(`select cancel_commission_invoice('${qa1}', 'test')`)
+err = await fails(create({ dispatch_ids: [dQ], add_amount: 1e20 })); ok('a huge Add gets a plain message, not an overflow', err && err.includes('cannot be more than'), err)
+err = await fails(create({ dispatch_ids: [dQ], commission_basis: 'pct', commission_value: 101 })); ok('a percentage over 100 is refused', err && err.includes('more than 100'), err)
+err = await fails(create({ dispatch_ids: [dQ], commission_basis: 'per_kg', commission_value: 1e7 })); ok('a KG value over 9,99,999.99 is refused', err && err.includes('9,99,999.99'), err)
+const qa2 = (await q(create({ dispatch_ids: [dQ], commission_basis: 'pct', commission_value: 2.555 })))[0].id
+ok('a percentage with decimals (2.555) is still allowed', Number((await q(`select commission_value from commission_invoices where id='${qa2}'`))[0].commission_value) === 2.555)
+await db.exec(`select cancel_commission_invoice('${qa2}', 'test')`)
+
+// removing a receipt from the invoice also takes it off the follow-up
+const invA = (await q(create({ dispatch_ids: [await mkQa(1000)] })))[0].id
+const dtA = (await q(`select id from tasks where commission_invoice_id='${invA}' and task_type='commission_invoice_delivery'`))[0].id
+const fuA = await id(`insert into tasks(task_type, title, source_task_id, status, amount, amount_collected, details) values ('payment_collection', 'follow-up', '${dtA}', 'todo', 1000, 0, '{}'::jsonb) returning id`)
+const recId = async (inv, amt, mode) => (await q(`select record_commission_payment('${inv}', ${amt}, '${mode}') as id`))[0].id
+const p1 = await recId(invA, 400, 'cash')
+const p2 = await recId(invA, 600, 'upi')
+ok('invoice fully paid: follow-up done, 1000 collected', (await q(`select status, amount_collected from tasks where id='${fuA}'`)).every((x) => x.status === 'done' && Number(x.amount_collected) === 1000))
+await db.exec(`select delete_commission_payment('${p2}')`)
+let fa = (await q(`select status, amount_collected from tasks where id='${fuA}'`))[0]
+ok('removing the 600 receipt lowers the follow-up to 400 collected', Number(fa.amount_collected) === 400, JSON.stringify(fa))
+ok('and reopens the follow-up that was Done', fa.status === 'todo', JSON.stringify(fa))
+ok('the delivery task shows payment pending again', (await q(`select details->>'pending_payment' f from tasks where id='${dtA}'`))[0].f === 'true')
+ok('the invoice and the follow-up agree (400 collected)', Number((await q(`select paid_amount from commission_invoices where id='${invA}'`))[0].paid_amount) === 400)
+ok('the copy of the removed receipt is gone from the follow-up', (await q(`select count(*)::int n from task_payments where task_id='${fuA}'`))[0].n === 1)
+await db.exec(`select delete_commission_payment('${p1}')`)
+fa = (await q(`select status, amount_collected from tasks where id='${fuA}'`))[0]
+ok('removing the last receipt takes the follow-up back to 0 collected', Number(fa.amount_collected) === 0 && fa.status === 'todo', JSON.stringify(fa))
+
+// a receipt taken before the follow-up opened sits in one "Already collected" line
+const invB = (await q(create({ dispatch_ids: [await mkQa(1000)] })))[0].id
+const rb1 = await recId(invB, 300, 'cash')
+const rb2 = await recId(invB, 200, 'neft')
+const dtB = (await q(`select id from tasks where commission_invoice_id='${invB}' and task_type='commission_invoice_delivery'`))[0].id
+await db.exec(`update tasks set details = coalesce(details,'{}'::jsonb) || '{"pending_payment": true}'::jsonb where id='${dtB}'`)
+const fuB = await id(`insert into tasks(task_type, title, source_task_id, status, amount, amount_collected, details) values ('payment_collection', 'follow-up', '${dtB}', 'todo', 1000, 0, '{}'::jsonb) returning id`)
+ok('setup: the follow-up opens with the 500 already collected on the invoice', Number((await q(`select amount_collected from tasks where id='${fuB}'`))[0].amount_collected) === 500)
+await db.exec(`select delete_commission_payment('${rb1}')`)
+ok('removing the 300 receipt lowers the "Already collected" line to 200', Number((await q(`select amount_collected from tasks where id='${fuB}'`))[0].amount_collected) === 200)
+await db.exec(`select delete_commission_payment('${rb2}')`)
+ok('removing the 200 receipt empties the follow-up', Number((await q(`select amount_collected from tasks where id='${fuB}'`))[0].amount_collected) === 0 && (await q(`select count(*)::int n from task_payments where task_id='${fuB}'`))[0].n === 0)
+
+// a receipt removed from an invoice with no follow-up still works, and the clerk still cannot
+const invC = (await q(create({ dispatch_ids: [await mkQa(1000)] })))[0].id
+const pc = await recId(invC, 100, 'cash')
+await as(clerk)
+err = await fails(`select delete_commission_payment('${pc}')`); ok('a user without the right still cannot remove a receipt', err && err.includes("can't change"), err)
+await as(admin)
+await db.exec(`select delete_commission_payment('${pc}')`)
+ok('removing a receipt from an invoice with no follow-up works', Number((await q(`select paid_amount from commission_invoices where id='${invC}'`))[0].paid_amount) === 0)
 
 // RLS: a user without permission sees no lines
 await as(clerk)

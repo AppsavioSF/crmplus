@@ -404,7 +404,7 @@ export function BuyerSupplierForm({
   }
 
   return (
-    <Drawer title="Buyers & Suppliers Creation Form" onClose={onClose}>
+    <Drawer title="New buyer or supplier" onClose={onClose}>
       <ErrorBanner message={error} />
 
       <FieldErrorsProvider value={visibleErrors}>
@@ -507,8 +507,9 @@ export function BuyerSupplierForm({
         {([
           [1, 'MD Information'],
           [2, 'Account Information'],
+          [3, 'Dispatch Information'],
         ] as const).map(([n, title]) => {
-          const k = `c${n}` as 'c1' | 'c2'
+          const k = `c${n}` as 'c1' | 'c2' | 'c3'
           return (
             <FormSection key={n} title={title} count={3}>
               <Field id={`bs-${k}n`} label={`Contact Person ${n}`}>

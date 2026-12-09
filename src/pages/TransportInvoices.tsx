@@ -16,6 +16,8 @@ import { MondayBoardPage, type BoardData } from '../components/MondayBoard'
 import { BOARD_IDS, createInvoiceTask, createItem, type Loaded } from '../lib/boards'
 import { FieldInput, columnValue, findColumn, norm, type Value } from '../components/mondayForm'
 import { FreightInvoiceView } from '../components/FreightInvoice'
+import { buyerOfOrder, withPaymentColumns } from '../lib/transportPayments'
+import { TransportPaymentsView } from './TransportPayments'
 
 /* ---- the creation form, as on monday ---- */
 
@@ -86,8 +88,15 @@ export default function TransportInvoices() {
       title="Transport Invoice"
       subtitle="Freight invoices raised for trips."
       headers={{ Item: 'KT INV. NO.', Date: 'Created Date' }}
+      // the board's own KT INV. NO. column repeats the first column, so the table hides it
+      // (it is still saved and the Freight Invoice PDF still reads it)
+      arrange={(cols) => cols.filter((c) => c.type === 'name' || !KT_TITLES.map(norm).includes(norm(c.title)))}
+      // Amount Paid, Balance Pending and Payment Status, from Transport Payments
+      enrich={withPaymentColumns}
       tabs={[
         { label: 'Freight Invoice', render: (data, reload) => <FreightInvoiceView data={data} reload={reload} /> },
+        // payments against these invoices; saving one refreshes the main table's paid columns
+        { label: 'Transport Payments', render: (_data, reload) => <TransportPaymentsView onChange={reload} /> },
       ]}
       action={(data, reload) => (
         <>
@@ -195,6 +204,14 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
     setBusy('Submitting…')
     setError(null)
     try {
+      // the invoice's buyer (Buyer/to) is its trip's Dispatch and Billing buyer, for
+      // Transport Payments and the statement of accounts
+      const buyerCol = columns.find((c) => c.type === 'board_relation' && norm(c.title) === 'buyerto')
+      if (buyerCol && !cv[buyerCol.id]) {
+        const orderRef = (trip?.values['Dispatch and Billing']?.ids ?? []).find((i) => i.startsWith('ord-'))
+        const buyerId = await buyerOfOrder(orderRef).catch(() => null)
+        if (buyerId) cv[buyerCol.id] = { item_ids: [`by-${buyerId}`] }
+      }
       const { id } = await createItem(BOARD_IDS.transport_invoice, name, cv, data as Loaded)
       // monday's automation: the invoice's Transport Freight Invoice task, now a real task in Tasks
       setBusy('Submitting…')

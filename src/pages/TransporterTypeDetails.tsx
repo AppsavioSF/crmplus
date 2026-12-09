@@ -58,7 +58,6 @@ const SECTIONS: SectionDef[] = [
       fd('Type', ['status']),
       fd('Transports', ['board_relation']),
       fd('No Of Bags', N, ['No Of Bags', 'No. Of Bags']),
-      fd('KT Invoice No', ['numbers', 'text'], ['KT Invoice No', 'KT Invoice No.']),
       fd('KA Invoice Amount', N),
       fd('Counts', N),
       fd(DB_KEY, ['board_relation']),
@@ -135,7 +134,9 @@ export default function TransporterTypeDetails() {
         // no Item column (it repeats Serial No); Serial No first, then Person, then the rest
         const isSerial = (c: Column) => ['serialno', 'serialnumber'].includes(c.title.toLowerCase().replace(/[^a-z0-9]/g, ''))
         const isPerson = (c: Column) => c.type === 'people' && c.title.toLowerCase().trim() === 'person'
-        const rest = cols.filter((c) => c.type !== 'name' && !isSerial(c) && !isPerson(c))
+        // KT Invoice No is not shown (the invoice's own KT INV. NO. is on Transport Invoice)
+        const isKt = (c: Column) => ['ktinvoiceno', 'ktinvno'].includes(c.title.toLowerCase().replace(/[^a-z0-9]/g, ''))
+        const rest = cols.filter((c) => c.type !== 'name' && !isSerial(c) && !isPerson(c) && !isKt(c))
         return [...cols.filter(isSerial), ...cols.filter(isPerson), ...rest]
       }}
       action={(data, reload) => (
@@ -172,17 +173,7 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
     () => SECTIONS.map((s) => ({ ...s, fields: s.fields.map((f) => ({ ...f, col: findColumn(columns, f.titles, f.prefer) })) })),
     [columns],
   )
-  // KT Invoice No: one more than the highest on the board, allocated automatically
-  const ktCol = useMemo(() => findColumn(columns, ['KT Invoice No', 'KT Invoice No.'], ['numbers', 'text']), [columns])
-  const nextKt = useMemo(() => {
-    let max = 0
-    if (ktCol) for (const it of data.items) {
-      const n = parseInt((it.values[ktCol.id]?.text ?? '').replace(/[^\d]/g, ''), 10)
-      if (Number.isFinite(n) && n > max) max = n
-    }
-    return String(max + 1)
-  }, [data.items, ktCol])
-  const blank = (): Record<string, Value> => ({ Name: { text: nextSerial(data, serialCol) }, 'KT Invoice No': { text: nextKt } })
+  const blank = (): Record<string, Value> => ({ Name: { text: nextSerial(data, serialCol) } })
   const [values, setValues] = useState<Record<string, Value>>(blank)
   const [files, setFiles] = useState<File[]>([])
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTIONS.map((s) => [s.title, !!s.startOpen])))

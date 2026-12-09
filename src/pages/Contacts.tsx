@@ -307,8 +307,9 @@ const commissionType = (v: string | null | undefined): ReactNode => (v ? COMMISS
 const COLS_KEY = 'crmplus.buyersSuppliers.hiddenColumns'
 
 /** Columns hidden until someone shows them: the fields the aligned layout no longer asks for (Location MDM,
- *  Category, Messenger, Short Name, Contact Person 3). They stay available in the Columns picker. */
-const DEFAULT_HIDDEN_COLS = ['cp3', 'cp3p', 'cp3e', 'location', 'category', 'short', 'msg']
+ *  Category, Messenger, Short Name). They stay available in the Columns picker. Contact Person 3 (Dispatch
+ *  Information) is on the form again, so its columns show. */
+const DEFAULT_HIDDEN_COLS = ['location', 'category', 'short', 'msg']
 
 function loadHiddenCols(): string[] {
   try {
@@ -983,7 +984,7 @@ function ContactDrawer({
   const codes = [existing?.supplier?.supplier_code, existing?.buyer?.buyer_code].filter(Boolean).join(' / ')
 
   return (
-    <Drawer title={existing ? `${codes} · ${existing.name}` : 'Buyers & Suppliers Creation Form'} onClose={onClose} readOnly={viewOnly}>
+    <Drawer title={existing ? `${codes} · ${existing.name}` : 'New buyer or supplier'} onClose={onClose} readOnly={viewOnly}>
       <ErrorBanner message={formError} />
       {!viewOnly && !canEdit && <div className="notice small">You can view this contact; changing it needs permission for each side it has (buyer and supplier).</div>}
 

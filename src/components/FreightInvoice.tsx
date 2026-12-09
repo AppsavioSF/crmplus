@@ -13,6 +13,9 @@ import { useAuth } from '../auth/AuthProvider'
 import { type BoardData, type Column, type Item } from './MondayBoard'
 import { BOARD_IDS, uploadFile } from '../lib/boards'
 import { findColumn } from './mondayForm'
+import { BoardTabs } from './board/BoardTabs'
+import { CappedTableWrap } from './CappedTableWrap'
+import { GridPager, GridToolbar, usePaging } from './GridKit'
 
 /* ---- reading an invoice off the board ---- */
 
@@ -90,9 +93,11 @@ function ddmmyyyy(iso: string) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
 }
 
-export function buildFreightPdf(inv: Invoice): jsPDF {
+/** One invoice's PDF; with `into`, drawn on a new page of that PDF (several invoices in one preview). */
+export function buildFreightPdf(inv: Invoice, into?: jsPDF): jsPDF {
   const f = inv.f
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const doc = into ?? new jsPDF({ unit: 'mm', format: 'a4' })
+  if (into) doc.addPage()
   const L = 12
   const R = 198
   const W = R - L
@@ -198,38 +203,63 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
   const { can } = useAuth()
   const { list, docCol } = useMemo(() => readInvoices(data), [data])
   const [showUploaded, setShowUploaded] = useState(false)
-  const [picked, setPicked] = useState<string | null>(null)
+  // the invoices ticked (several at once, as on the Main table)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
 
+  const [query, setQuery] = useState('')
   const uploadedCount = list.filter((i) => i.uploaded).length
-  const rows = showUploaded ? list.filter((i) => i.uploaded) : list.filter((i) => !i.uploaded)
-  const inv = list.find((i) => i.id === picked)
+  const term = query.trim().toLowerCase()
+  const rows = (showUploaded ? list.filter((i) => i.uploaded) : list.filter((i) => !i.uploaded)).filter(
+    (i) => !term || [i.name, ...Object.values(i.f)].some((v) => String(v ?? '').toLowerCase().includes(term)),
+  )
+  const paging = usePaging(rows, `${showUploaded}|${term}`)
+  const chosen = useMemo(() => list.filter((i) => picked.has(i.id)), [list, picked])
+  const inv = chosen[0]
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const s = new Set(p)
+      if (s.has(id)) s.delete(id)
+      else s.add(id)
+      return s
+    })
+  const allOn = rows.length > 0 && rows.every((i) => picked.has(i.id))
 
   // the PDF shown inside the pop-up (made when it opens, released when it closes)
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!dialog || !inv) return
-    const url = URL.createObjectURL(buildFreightPdf(inv).output('blob'))
+    // the chosen invoices one after another, a page each
+    const doc = buildFreightPdf(inv)
+    for (const other of chosen.slice(1)) buildFreightPdf(other, doc)
+    const url = URL.createObjectURL(doc.output('blob'))
     setPdfUrl(url)
     return () => {
       URL.revokeObjectURL(url)
       setPdfUrl(null)
     }
-  }, [dialog, inv])
+  }, [dialog, inv, chosen])
 
   async function upload() {
     if (!inv || !docCol) return
     setBusy(true)
     setError(null)
     try {
-      const pdf = buildFreightPdf(inv).output('blob')
-      await uploadFile(BOARD_IDS.transport_invoice, inv.id, docCol.id, pdf, pdfName(inv))
-      setDone(`Freight invoice for ${inv.name} saved to its Document column.`)
+      // each invoice gets its own PDF in its own Document column
+      for (const one of chosen) {
+        const pdf = buildFreightPdf(one).output('blob')
+        await uploadFile(BOARD_IDS.transport_invoice, one.id, docCol.id, pdf, pdfName(one))
+      }
+      setDone(
+        chosen.length === 1
+          ? `Freight invoice for ${inv.name} saved to its Document column.`
+          : `Freight invoices for ${chosen.map((c) => c.name).join(', ')} saved to their Document columns.`,
+      )
       setDialog(false)
-      setPicked(null)
+      setPicked(new Set())
       reload()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed')
@@ -239,31 +269,44 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
   }
 
   return (
-    <div className="fi-card">
-      <div className="fi-head">
-        <div>
-          <h2>Kaarthika Transport — Freight Invoice</h2>
-          <p className="small muted" style={{ margin: '2px 0 0' }}>Transport Invoice — {list.length} records loaded</p>
-        </div>
-        <div className="push">
-          <button className="btn primary sm" type="button" disabled={!inv} onClick={() => { setError(null); setDialog(true) }}>
-            Freight Invoice
-          </button>
-          <button className="btn ghost sm" type="button" onClick={() => { setShowUploaded((v) => !v); setPicked(null) }}>
-            {showUploaded ? `Show Pending (${list.length - uploadedCount})` : `Show Uploaded (${uploadedCount})`}
-          </button>
-          <button className="btn ghost sm" type="button" onClick={reload}>Refresh</button>
-        </div>
-      </div>
+    <>
+      <BoardTabs
+        variant="sub"
+        label="Freight invoice status"
+        tabs={[
+          { key: 'pending', label: 'Pending', count: list.length - uploadedCount },
+          { key: 'uploaded', label: 'Uploaded', count: uploadedCount },
+        ]}
+        active={showUploaded ? 'uploaded' : 'pending'}
+        onChange={(k) => { setShowUploaded(k === 'uploaded'); setPicked(new Set()) }}
+      />
 
       {done && <div className="notice small">{done}</div>}
       {!docCol && <div className="alert warn"><span>The board has no Document column, so PDFs cannot be saved.</span></div>}
 
-      <div className="table-wrap">
+    <section className="card grid-card" aria-label="Freight Invoice">
+      <GridToolbar
+        title={showUploaded ? 'Uploaded' : 'Pending'}
+        total={rows.length}
+        singular="invoice"
+        plural="invoices"
+        query={query}
+        onQuery={setQuery}
+        searchPlaceholder="Search item, date, from, to, count or vehicle"
+      >
+        <button className="btn primary" type="button" disabled={!inv} onClick={() => { setError(null); setDialog(true) }}>
+          Freight Invoice
+        </button>
+      </GridToolbar>
+
+      <div className="bgroup board-flat ttd-board">
+      <CappedTableWrap className="bgroup-table">
         <table className="fi-table">
           <thead>
             <tr>
-              <th aria-label="Select" />
+              <th>
+                <input type="checkbox" aria-label="Select all invoices" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((i) => i.id)))} />
+              </th>
               <th>Item Name</th>
               <th>Date</th>
               <th>From</th>
@@ -280,12 +323,12 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="empty" colSpan={13}>{showUploaded ? 'No uploaded invoices yet.' : 'No pending invoices.'}</td></tr>
+              <tr><td className="bgroup-empty muted" colSpan={13}>{term ? 'No invoice matches that search.' : showUploaded ? 'No uploaded invoices yet.' : 'No pending invoices.'}</td></tr>
             ) : (
-              rows.map((i) => (
-                <tr key={i.id} className={i.id === picked ? 'clickable on' : 'clickable'} onClick={() => setPicked(i.id === picked ? null : i.id)}>
+              paging.visible.map((i) => (
+                <tr key={i.id} className={picked.has(i.id) ? 'clickable on' : 'clickable'} onClick={() => toggle(i.id)}>
                   <td>
-                    <input type="checkbox" aria-label={`Select ${i.name}`} checked={i.id === picked} onChange={() => setPicked(i.id === picked ? null : i.id)} onClick={(e) => e.stopPropagation()} />
+                    <input type="checkbox" aria-label={`Select ${i.name}`} checked={picked.has(i.id)} onChange={() => toggle(i.id)} onClick={(e) => e.stopPropagation()} />
                   </td>
                   <td><strong>{i.name}</strong></td>
                   <td>{i.f.date || '-'}</td>
@@ -304,7 +347,10 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
             )}
           </tbody>
         </table>
+      </CappedTableWrap>
       </div>
+      <GridPager {...paging.pager} singular="invoice" plural="invoices" />
+    </section>
 
       {dialog && inv && (
         <>
@@ -312,8 +358,8 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
           <div className="fi-modal big" role="dialog" aria-label="Freight Invoice Preview">
             <header className="fi-modal-head">
               <div>
-                <h3>{inv.name} Freight Invoice Preview</h3>
-                <p className="fi-sub">{[inv.f.buName, inv.f.to].filter(Boolean).join(' · ') || 'Review the PDF before saving it to the invoice.'}</p>
+                <h3>{chosen.length === 1 ? inv.name : `${chosen.length} invoices`} Freight Invoice Preview</h3>
+                <p className="fi-sub">{chosen.length > 1 ? chosen.map((c) => c.name).join(', ') : [inv.f.buName, inv.f.to].filter(Boolean).join(' · ') || 'Review the PDF before saving it to the invoice.'}</p>
               </div>
               <button type="button" className="fi-x" aria-label="Close" disabled={busy} onClick={() => setDialog(false)}>×</button>
             </header>
@@ -333,6 +379,6 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
           </div>
         </>
       )}
-    </div>
+    </>
   )
 }
