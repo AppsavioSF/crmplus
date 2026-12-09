@@ -6,10 +6,14 @@
  *  Tabs: Payments (the register, "+ New payment", cancel with a reason) and
  *  Statement of Accounts (a buyer's ledger, PDF and Excel). */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { jsPDF } from 'jspdf'
 import { useAuth } from '../auth/AuthProvider'
 import { Drawer } from '../components/Drawer'
+import { Modal } from '../components/Modal'
+import { BoardTabs } from '../components/board/BoardTabs'
+import { CappedTableWrap } from '../components/CappedTableWrap'
+import { GridPager, GridToolbar, usePaging } from '../components/GridKit'
 import { Loading } from '../components/Loading'
 import { FieldInput } from '../components/mondayForm'
 import type { Column } from '../components/MondayBoard'
@@ -45,6 +49,13 @@ interface Loaded {
 }
 
 export default function TransportPayments() {
+  return <TransportPaymentsView standalone />
+}
+
+/** The Transport Payments view. On the Transport Invoice page it is the tab beside
+ *  Freight Invoice (`onChange` reloads that board after a payment is saved or
+ *  cancelled); `standalone` adds the page heading for its own route. */
+export function TransportPaymentsView({ standalone = false, onChange }: { standalone?: boolean; onChange?: () => void }) {
   const { canAny, can } = useAuth()
   const allowed = canAny('order.read', 'order.manage')
   const canManage = can('order.manage')
@@ -88,24 +99,28 @@ export default function TransportPayments() {
     )
   }
 
-  return (
-    <div className="ttd-page">
-      <header className="page-head">
-        <div>
-          <h1>Transport Payments</h1>
-          <p className="page-sub">Payments received against transport invoices, and each buyer's statement of accounts.</p>
-        </div>
-        {canManage && !notSetUp && (
-          <button className="btn primary" type="button" onClick={() => setFormOpen(true)} disabled={!data}>
-            + New payment
-          </button>
-        )}
-      </header>
+  const changed = async () => {
+    await load()
+    onChange?.()
+  }
+  const newPayment = canManage && !notSetUp ? (
+    <button className="btn primary" type="button" onClick={() => setFormOpen(true)} disabled={!data}>
+      + New payment
+    </button>
+  ) : null
 
-      <nav className="mb-tabs" aria-label="Views">
-        <button type="button" className={tab === 'payments' ? 'mb-tab on' : 'mb-tab'} aria-current={tab === 'payments'} onClick={() => setTab('payments')}>Payments</button>
-        <button type="button" className={tab === 'statement' ? 'mb-tab on' : 'mb-tab'} aria-current={tab === 'statement'} onClick={() => setTab('statement')}>Statement of Accounts</button>
-      </nav>
+  const body = (
+    <>
+      <BoardTabs
+        variant="sub"
+        label="Transport payments"
+        tabs={[
+          { key: 'payments', label: 'Payments', count: data?.payments.length },
+          { key: 'statement', label: 'Statement of Accounts' },
+        ]}
+        active={tab}
+        onChange={(k) => setTab(k as 'payments' | 'statement')}
+      />
 
       {error && (
         <div className="alert">
@@ -124,9 +139,19 @@ export default function TransportPayments() {
       {!data && !error ? (
         <Loading label="Loading" />
       ) : data && tab === 'payments' ? (
-        <PaymentsTable data={data} canManage={canManage} loading={loading} reload={load} onNotice={setNotice} />
+        <PaymentsTable data={data} canManage={canManage} loading={loading} reload={changed} onNotice={setNotice} newButton={newPayment} />
       ) : data ? (
-        <StatementView data={data} />
+        <section className="card grid-card" aria-label="Statement of Accounts">
+          <div className="gk-head">
+            <div className="gk-title">
+              <h2>Statement of Accounts</h2>
+              <p>A buyer's invoices and payments, with the running balance</p>
+            </div>
+          </div>
+          <div className="tp-soa-body">
+            <StatementView data={data} />
+          </div>
+        </section>
       ) : null}
 
       {formOpen && data && (
@@ -136,17 +161,27 @@ export default function TransportPayments() {
           onSaved={(no) => {
             setFormOpen(false)
             setNotice(`Payment ${no} saved.`)
-            void load()
+            void changed()
           }}
         />
       )}
+    </>
+  )
+
+  if (!standalone) return body
+  return (
+    <div className="ttd-page">
+      <header className="page-head page-head-center">
+        <h1 title="Payments received against transport invoices, and each buyer's statement of accounts.">Transport Payments</h1>
+      </header>
+      {body}
     </div>
   )
 }
 
 /* ---- the register ---- */
 
-function PaymentsTable({ data, canManage, loading, reload, onNotice }: { data: Loaded; canManage: boolean; loading: boolean; reload: () => Promise<void>; onNotice: (s: string) => void }) {
+function PaymentsTable({ data, canManage, reload, onNotice, newButton }: { data: Loaded; canManage: boolean; loading?: boolean; reload: () => Promise<void>; onNotice: (s: string) => void; newButton?: ReactNode }) {
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const buyerName = useMemo(() => new Map(data.buyers.map((b) => [b.id, b.name])), [data.buyers])
@@ -157,34 +192,49 @@ function PaymentsTable({ data, canManage, loading, reload, onNotice }: { data: L
     [p.receipt_no, buyerName.get(p.buyer_id) ?? '', p.mode, p.doc_no ?? '', p.remarks ?? '', ...p.allocations.map((a) => invName.get(a.invoice_item_id) ?? '')]
       .some((t) => t.toLowerCase().includes(term)),
   )
+  const paging = usePaging(rows, term)
 
-  async function cancel(p: Payment) {
-    const reason = window.prompt(`Cancel payment ${p.receipt_no}? It will no longer count as paid.\n\nReason:`)
-    if (reason === null) return
+  // the Cancel pop-up: the payment being cancelled, the reason typed, any error
+  const [cancelling, setCancelling] = useState<Payment | null>(null)
+  const [reason, setReason] = useState('')
+  const [cancelError, setCancelError] = useState<string | null>(null)
+
+  async function cancel() {
+    const p = cancelling
+    if (!p) return
     if (!reason.trim()) {
-      window.alert('A reason is needed to cancel a payment.')
+      setCancelError('A reason is needed to cancel a payment.')
       return
     }
     setBusy(p.id)
+    setCancelError(null)
     try {
       await cancelPayment(p.id, reason)
       onNotice(`Payment ${p.receipt_no} cancelled.`)
+      setCancelling(null)
       await reload()
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : 'Could not cancel the payment.')
+      setCancelError(e instanceof Error ? e.message : 'Could not cancel the payment.')
     } finally {
       setBusy(null)
     }
   }
 
   return (
-    <>
-      <div className="ttd-tools">
-        <input className="toolbar-search" type="search" placeholder="Search payments" aria-label="Search payments" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <span className="small muted">{rows.length} of {data.payments.length} payments</span>
-        <button className="btn ghost sm" type="button" onClick={() => void reload()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
-      </div>
-      <div className="table-wrap">
+    <section className="card grid-card" aria-label="Payments">
+      <GridToolbar
+        title="Payments"
+        total={rows.length}
+        singular="payment"
+        plural="payments"
+        query={search}
+        onQuery={setSearch}
+        searchPlaceholder="Search payments"
+      >
+        {newButton}
+      </GridToolbar>
+      <div className="bgroup board-flat ttd-board">
+      <CappedTableWrap className="bgroup-table">
         <table>
           <thead>
             <tr>
@@ -201,9 +251,9 @@ function PaymentsTable({ data, canManage, loading, reload, onNotice }: { data: L
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="empty" colSpan={canManage ? 9 : 8}>No payments yet.</td></tr>
+              <tr><td className="bgroup-empty muted" colSpan={canManage ? 9 : 8}>{term ? 'No payment matches that search.' : 'No payments yet.'}</td></tr>
             ) : (
-              rows.map((p) => {
+              paging.visible.map((p) => {
                 const applied = p.allocations.reduce((s, a) => s + a.amount, 0)
                 const left = Math.round((p.amount - applied) * 100) / 100
                 return (
@@ -227,7 +277,7 @@ function PaymentsTable({ data, canManage, loading, reload, onNotice }: { data: L
                     {canManage && (
                       <td className="ttd-cell">
                         {p.status === 'active' && (
-                          <button className="btn ghost sm" type="button" disabled={busy === p.id} onClick={() => void cancel(p)}>
+                          <button className="btn ghost sm" type="button" disabled={busy === p.id} onClick={() => { setCancelling(p); setReason(''); setCancelError(null) }}>
                             {busy === p.id ? 'Cancelling…' : 'Cancel'}
                           </button>
                         )}
@@ -239,8 +289,48 @@ function PaymentsTable({ data, canManage, loading, reload, onNotice }: { data: L
             )}
           </tbody>
         </table>
+      </CappedTableWrap>
       </div>
-    </>
+      <GridPager {...paging.pager} singular="payment" plural="payments" />
+
+      {cancelling && (
+        <Modal
+          title={`Cancel payment ${cancelling.receipt_no}`}
+          size="sm"
+          portal
+          onClose={() => !busy && setCancelling(null)}
+          footer={
+            <>
+              <button className="btn" type="button" onClick={() => setCancelling(null)} disabled={!!busy}>
+                Keep payment
+              </button>
+              <button className="btn tp-cx-btn" type="button" onClick={() => void cancel()} disabled={!!busy || !reason.trim()}>
+                {busy ? 'Cancelling…' : 'Cancel payment'}
+              </button>
+            </>
+          }
+        >
+          {cancelError && <div className="alert">{cancelError}</div>}
+          <dl className="tp-cx-card">
+            <div><dt>Receipt No.</dt><dd><strong>{cancelling.receipt_no}</strong></dd></div>
+            <div><dt>Date</dt><dd>{dmy(cancelling.payment_date)}</dd></div>
+            <div><dt>Buyer</dt><dd>{buyerName.get(cancelling.buyer_id) ?? '—'}</dd></div>
+            <div><dt>Mode</dt><dd>{cancelling.mode}</dd></div>
+            <div className="tp-cx-wide"><dt>Applied to</dt><dd>{cancelling.allocations.map((a) => `${invName.get(a.invoice_item_id) ?? a.invoice_item_id} (${inr(a.amount)})`).join(', ') || 'On account'}</dd></div>
+            <div className="tp-cx-amt"><dt>Amount</dt><dd>₹ {inr(cancelling.amount)}</dd></div>
+          </dl>
+          <div className="tp-cx-warn" role="note">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.01" /></svg>
+            <span>This payment will no longer count as paid. The invoices above go back to pending, and the receipt stays in the register marked Cancelled.</span>
+          </div>
+          <div className="field tp-cx-field">
+            <label htmlFor="tp-cancel-reason">Reason for cancellation <span className="tp-cx-req">*</span></label>
+            <textarea id="tp-cancel-reason" rows={3} placeholder="e.g. Cheque bounced, entered twice, wrong buyer" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+            <p className="field-hint">Saved with the payment for the record.</p>
+          </div>
+        </Modal>
+      )}
+    </section>
   )
 }
 
@@ -269,6 +359,11 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
     [data.dues, buyerId],
   )
   const amt = parseFloat(amount)
+  // the receipt number this payment will get: one after the highest TR- number in use
+  const nextReceipt = useMemo(() => {
+    const max = data.payments.reduce((m, p) => Math.max(m, parseInt(/(\d+)\s*$/.exec(p.receipt_no)?.[1] ?? '0', 10) || 0), 0)
+    return `TR-${String(max + 1).padStart(3, '0')}`
+  }, [data.payments])
 
   /** The amount over the buyer's invoices, oldest first. */
   function oldestFirst(total: number) {
@@ -317,7 +412,7 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
     }
   }
 
-  const docLabel = mode === 'Cheque' ? 'Cheque No.' : mode === 'RTGS' || mode === 'NEFT' || mode === 'UPI' ? 'UTR / Reference No.' : 'Receipt No.'
+  const docLabel = mode === 'Cheque' ? 'Cheque No.' : mode === 'RTGS' || mode === 'NEFT' || mode === 'UPI' ? 'UTR / Reference No.' : 'Doc No.'
 
   return (
     <div className="ttd-modal">
@@ -325,6 +420,15 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
         {error && <div className="alert"><span>{error}</span></div>}
         <section className="ttd-acc">
           <div className="ttd-grid ttd-acc-body">
+            <div className="field ttd-field">
+              <label htmlFor="tp-receipt">Receipt No.</label>
+              <input id="tp-receipt" value={nextReceipt} readOnly />
+              <p className="field-hint">Allocated automatically</p>
+            </div>
+            <div className="field ttd-field">
+              <label htmlFor="tp-date">Date</label>
+              <input id="tp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
             <div className="field ttd-field">
               <label htmlFor="tp-buyer">Buyer</label>
               <FieldInput
@@ -339,10 +443,6 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
                 }}
               />
               <p className="field-hint">Buyers with transport invoices</p>
-            </div>
-            <div className="field ttd-field">
-              <label htmlFor="tp-date">Date</label>
-              <input id="tp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <div className="field ttd-field">
               <label htmlFor="tp-mode">Mode of Payment</label>
@@ -471,6 +571,24 @@ function StatementView({ data }: { data: Loaded }) {
   const [to, setTo] = useState(today())
   const buyer = buyers.find((b) => b.id === buyerId)
   const st = useMemo(() => (buyerId ? buildStatement(buyerId, from, to, data.dues, data.payments) : null), [buyerId, from, to, data])
+  // the business unit on the buyer's latest invoice heads the PDF, as on the freight invoice
+  const bu = useMemo(() => {
+    const mine = data.dues.filter((d) => d.buyerId === buyerId && d.bu?.name).sort((a, b) => b.date.localeCompare(a.date))
+    return mine[0]?.bu
+  }, [data.dues, buyerId])
+
+  // the PDF preview, as on the Freight Invoice tab (made when it opens, released when it closes)
+  const [preview, setPreview] = useState(false)
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!preview || !st || !buyer) return
+    const url = URL.createObjectURL(statementPdf(buyer.name, from, to, st, bu).output('blob'))
+    setPdfUrl(url)
+    return () => {
+      URL.revokeObjectURL(url)
+      setPdfUrl(null)
+    }
+  }, [preview, st, buyer, from, to, bu])
 
   return (
     <>
@@ -492,7 +610,7 @@ function StatementView({ data }: { data: Loaded }) {
             <svg viewBox="0 0 24 24" aria-hidden="true" className="soa-ico"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12l6 6M15 12l-6 6" /></svg>
             Excel
           </button>
-          <button className="btn primary sm" type="button" disabled={!st || !buyer} onClick={() => st && buyer && statementPdf(buyer.name, from, to, st).save(`Statement of Accounts - ${safe(buyer.name)}.pdf`)}>
+          <button className="btn primary sm" type="button" disabled={!st || !buyer} onClick={() => setPreview(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" className="soa-ico"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg>
             Download PDF
           </button>
@@ -583,6 +701,38 @@ function StatementView({ data }: { data: Loaded }) {
           <p className="soa-foot">Dr = amount due from the buyer · Cr = paid in advance. Cancelled receipts are not included.</p>
         </article>
       )}
+
+      {preview && st && buyer && (
+        <>
+          <button className="scrim" type="button" aria-label="Close" onClick={() => setPreview(false)} />
+          <div className="fi-modal big" role="dialog" aria-label="Statement of Accounts Preview">
+            <header className="fi-modal-head">
+              <div>
+                <h3>{buyer.name} Statement of Accounts Preview</h3>
+                <p className="fi-sub">{period(from, to)}</p>
+              </div>
+              <button type="button" className="fi-x" aria-label="Close" onClick={() => setPreview(false)}>×</button>
+            </header>
+            <div className="fi-pdf">
+              {pdfUrl ? <iframe src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=1&view=FitH`} title={`Statement of accounts ${buyer.name}`} /> : <p className="muted">Preparing the PDF…</p>}
+            </div>
+            <div className="fi-actions spread">
+              <button className="fi-cancel" type="button" onClick={() => setPreview(false)}>Cancel</button>
+              <button
+                className="fi-confirm"
+                type="button"
+                onClick={() => {
+                  statementPdf(buyer.name, from, to, st, bu).save(`Statement of Accounts - ${safe(buyer.name)}.pdf`)
+                  setPreview(false)
+                }}
+              >
+                <span className="fi-tick" aria-hidden="true">✓</span>
+                Download PDF
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -591,113 +741,171 @@ const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-')
 const period = (from: string, to: string) => `${from ? dmy(from) : 'Beginning'} to ${to ? dmy(to) : dmy(today())}`
 const plain = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : '')
 
-/** The statement as a PDF: header band, buyer and period, summary, ledger. */
-function statementPdf(buyer: string, from: string, to: string, st: Statement): jsPDF {
+const NOTES = [
+  '* All payments above Rs. 1000 needs to be done by cheque, rtgs, neft or DD only. In the Name of Kaarthika Transport',
+  '* All Cash payments to be done with official cash receipt from Kaarthika',
+]
+const slash = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso)
+
+/** The statement as a PDF, in the Freight Invoice's layout: the business unit's
+ *  header with the statement details on the right, the title bar, Bill To, the
+ *  figures in boxes, the ledger, bank details with the closing balance, notes. */
+function statementPdf(buyer: string, from: string, to: string, st: Statement, bu?: InvoiceDue['bu']): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const L = 14
-  const R = 196
+  const L = 12
+  const R = 198
   const W = R - L
-  const brand: [number, number, number] = [37, 45, 74]
-  const soft: [number, number, number] = [243, 244, 248]
-  const ink: [number, number, number] = [33, 37, 48]
-  const muted: [number, number, number] = [110, 116, 132]
+  const mid = L + W / 2
+  const buName = bu?.name || 'Kaarthika Transport'
   const pdfInr = (n: number) => (Number.isFinite(n) ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '')
   const pdfDrcr = (n: number) => (Math.abs(n) < 0.005 ? '0.00' : `${pdfInr(Math.abs(n))} ${n > 0 ? 'Dr' : 'Cr'}`)
-  let y = 14
+  let y = 12
 
-  // header band
-  doc.setFillColor(...brand).rect(L, y, W, 22, 'F')
-  doc.setTextColor(255, 255, 255).setFont('helvetica', 'bold').setFontSize(16).text('Kaarthika Transport', L + 6, y + 10)
-  doc.setFont('helvetica', 'normal').setFontSize(9).text('Transport invoices and payments', L + 6, y + 16)
-  doc.setFont('helvetica', 'bold').setFontSize(13).text('STATEMENT OF ACCOUNTS', R - 6, y + 13, { align: 'right' })
-  y += 28
+  doc.setLineWidth(0.3)
+  doc.setDrawColor(0, 0, 0)
+  doc.setTextColor(0, 0, 0)
 
-  // buyer / period
-  doc.setTextColor(...muted).setFont('helvetica', 'normal').setFontSize(8.5)
-  doc.text('BUYER', L, y)
-  doc.text('PERIOD', L + 110, y)
-  doc.text('GENERATED', R, y, { align: 'right' })
-  doc.setTextColor(...ink).setFont('helvetica', 'bold').setFontSize(11.5).text(buyer, L, y + 6)
-  doc.setFont('helvetica', 'normal').setFontSize(9.5).text(period(from, to), L + 110, y + 6)
-  doc.text(dmy(today()), R, y + 6, { align: 'right' })
-  y += 12
-
-  // summary
-  const boxes: [string, string][] = [
-    ['Opening balance', pdfDrcr(st.opening)],
-    ['Invoiced', pdfInr(st.debit)],
-    ['Received', pdfInr(st.credit)],
-    ['Closing balance', pdfDrcr(st.closing)],
+  // header: the business unit (left-centre) and statement details (right)
+  const headH = 30
+  doc.rect(L, y, W, headH)
+  doc.setFont('helvetica', 'bold').setFontSize(15)
+  doc.text(buName, L + 70, y + 9, { align: 'center' })
+  doc.setFont('helvetica', 'normal').setFontSize(8)
+  const addr = doc.splitTextToSize(bu?.address ?? '', 100) as string[]
+  doc.text(addr.slice(0, 2), L + 70, y + 15, { align: 'center' })
+  if (bu?.phone) doc.text(`Phone : ${bu.phone}`, L + 70, y + 15 + Math.min(addr.length, 2) * 4, { align: 'center' })
+  doc.setFontSize(9)
+  const info: [string, string][] = [
+    ['DATE', slash(today())],
+    ['FROM', from ? slash(from) : 'Beginning'],
+    ['TO', slash(to || today())],
   ]
-  const bw = (W - 9) / 4
-  boxes.forEach(([k, v], i) => {
-    const x = L + i * (bw + 3)
-    const key = i === 3
-    if (key) doc.setFillColor(...brand)
-    else doc.setFillColor(...soft)
-    doc.roundedRect(x, y, bw, 16, 1.5, 1.5, 'F')
-    doc.setTextColor(...(key ? ([220, 224, 240] as [number, number, number]) : muted)).setFont('helvetica', 'normal').setFontSize(8).text(k.toUpperCase(), x + 4, y + 5.5)
-    doc.setTextColor(...(key ? ([255, 255, 255] as [number, number, number]) : ink)).setFont('helvetica', 'bold').setFontSize(11).text(v, x + 4, y + 12)
+  info.forEach(([k, v], i) => {
+    doc.setFont('helvetica', 'bold').text(k, R - 62, y + 8 + i * 7)
+    doc.setFont('helvetica', 'normal').text(`:  ${v}`, R - 36, y + 8 + i * 7)
   })
-  y += 22
+  y += headH
+
+  // title
+  doc.rect(L, y, W, 9)
+  doc.setFont('helvetica', 'bold').setFontSize(12).text('STATEMENT OF ACCOUNTS', L + W / 2, y + 6.3, { align: 'center' })
+  y += 9
+
+  // From (the business unit) / To (the buyer), as Consignor / Consignee
+  const boxH = 26
+  doc.rect(L, y, W / 2, boxH)
+  doc.rect(mid, y, W / 2, boxH)
+  doc.setFont('helvetica', 'bold').setFontSize(9).text('From', L + 3, y + 6)
+  doc.text('To', mid + 3, y + 6)
+  doc.setFont('helvetica', 'normal').setFontSize(9.5)
+  doc.text((doc.splitTextToSize(buName, W / 2 - 6) as string[]).slice(0, 1), L + 3, y + 13)
+  doc.setFontSize(8.5).text((doc.splitTextToSize(bu?.address ?? '', W / 2 - 6) as string[]).slice(0, 2), L + 3, y + 18)
+  doc.setFontSize(9.5).text((doc.splitTextToSize(buyer, W / 2 - 6) as string[]).slice(0, 2), mid + 3, y + 13)
+  y += boxH
+
+  // the label / value lines
+  const line = (label: string, value: string, x: number, w: number, top: number) => {
+    doc.rect(x, top, w, 9)
+    doc.setFont('helvetica', 'bold').setFontSize(9).text(label, x + 3, top + 6)
+    doc.setFont('helvetica', 'normal').text((doc.splitTextToSize(value || '', w - 38) as string[])[0] ?? '', x + 35, top + 6)
+  }
+  const invoices = st.lines.filter((l) => l.kind === 'invoice').length
+  const receipts = st.lines.filter((l) => l.kind !== 'invoice').length
+  line('Bill To', buyer, L, W, y)
+  y += 9
+  line('Status', st.closing > 0.005 ? 'Payment pending' : st.closing < -0.005 ? 'Paid in advance' : 'Settled', L, W / 2, y)
+  line('Generated on', slash(today()), mid, W / 2, y)
+  y += 9
+  const lastOf = (pick: (k: string) => boolean) => {
+    const l = [...st.lines].reverse().find((x) => pick(x.kind))
+    return l ? `${l.ref}  (${slash(l.date)})` : '-'
+  }
+  line('Last invoice', lastOf((k) => k === 'invoice'), L, W / 2, y)
+  line('Last receipt', lastOf((k) => k !== 'invoice'), mid, W / 2, y)
+  y += 9
+
+  // figures
+  const heads = ['Invoices', 'Receipts', 'Opening Bal.', 'Invoiced', 'Received', 'Closing Balance (Rs)']
+  const vals = [String(invoices), String(receipts), pdfDrcr(st.opening), pdfInr(st.debit), pdfInr(st.credit), pdfDrcr(st.closing)]
+  const fw = [24, 26, 32, 32, 32, W - 146]
+  let fx = L
+  heads.forEach((h, i) => {
+    const w = fw[i]!
+    doc.rect(fx, y, w, 14)
+    doc.rect(fx, y + 14, w, 16)
+    doc.setFont('helvetica', 'bold').setFontSize(9).text(h, fx + w / 2, y + 8.5, { align: 'center' })
+    doc.setFont('helvetica', 'normal').setFontSize(10.5).text(vals[i]!, fx + w / 2, y + 24, { align: 'center' })
+    fx += w
+  })
+  y += 30
 
   // ledger
-  const cols = [
-    { t: 'DATE', x: L + 2, a: 'left' as const },
-    { t: 'PARTICULARS', x: L + 26, a: 'left' as const },
-    { t: 'DEBIT', x: L + 122, a: 'right' as const },
-    { t: 'CREDIT', x: L + 152, a: 'right' as const },
-    { t: 'BALANCE', x: R - 2, a: 'right' as const },
-  ]
+  const widths = [24, 84, 26, 26, W - 160]
+  const heads2 = ['Date', 'Particulars', 'Debit (Rs)', 'Credit (Rs)', 'Balance (Rs)']
   const rowH = 8
-  const header = () => {
-    doc.setFillColor(...soft).rect(L, y, W, rowH, 'F')
-    doc.setTextColor(...muted).setFont('helvetica', 'bold').setFontSize(8)
-    cols.forEach((c) => doc.text(c.t, c.x, y + 5.3, { align: c.a }))
-    y += rowH
+  const cells = (vals: string[], bold = false, h = rowH) => {
+    let x = L
+    vals.forEach((v, i) => {
+      const w = widths[i]!
+      doc.rect(x, y, w, h)
+      doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(9)
+      if (i === 1) doc.text((doc.splitTextToSize(v, w - 4) as string[])[0] ?? '', x + 2, y + h / 2 + 1.3)
+      else if (i === 0) doc.text(v, x + w / 2, y + h / 2 + 1.3, { align: 'center' })
+      else doc.text(v, x + w - 2, y + h / 2 + 1.3, { align: 'right' })
+      x += w
+    })
+    y += h
   }
-  const row = (cells: string[], style: 'normal' | 'bold' | 'opening' = 'normal', sub?: string) => {
-    if (y + rowH > 280) {
+  const header = () => {
+    let x = L
+    heads2.forEach((t, i) => {
+      const w = widths[i]!
+      doc.rect(x, y, w, 10)
+      doc.setFont('helvetica', 'bold').setFontSize(9).text(t, x + w / 2, y + 6.5, { align: 'center' })
+      x += w
+    })
+    y += 10
+  }
+  const room = (h: number) => {
+    if (y + h > 285) {
       doc.addPage()
-      y = 14
+      y = 12
       header()
     }
-    doc.setTextColor(...(style === 'opening' ? muted : ink)).setFont('helvetica', style === 'bold' ? 'bold' : 'normal').setFontSize(9)
-    cells.forEach((c, i) => {
-      if (!c) return
-      const col = cols[i]!
-      const text = i === 1 ? ((doc.splitTextToSize(c, 92) as string[])[0] ?? '') : c
-      doc.text(text, col.x, y + 5.3, { align: col.a })
-    })
-    if (sub) {
-      // measured in the row's own font, before switching to the smaller one
-      const after = cols[1]!.x + doc.getTextWidth(cells[1] ?? '') + 2
-      doc.setTextColor(...muted).setFont('helvetica', 'normal').setFontSize(7.5).text(sub, after, y + 5.3)
-    }
-    doc.setDrawColor(226, 228, 236).line(L, y + rowH, R, y + rowH)
-    y += rowH
   }
   header()
-  row([from ? dmy(from) : '', 'Opening balance', '', '', pdfDrcr(st.opening)], 'opening')
+  cells([from ? slash(from) : '', 'Opening balance', '', '', pdfDrcr(st.opening)])
   for (const l of st.lines) {
-    const label = `${KIND_LABEL[l.kind]} ${l.ref}`
-    doc.setFontSize(9)
-    row([dmy(l.date), label, l.debit ? pdfInr(l.debit) : '', l.credit ? pdfInr(l.credit) : '', pdfDrcr(l.balance)], 'normal', l.kind === 'receipt' && l.detail ? `  ${l.detail}` : undefined)
+    room(rowH)
+    const label = `${KIND_LABEL[l.kind]} ${l.ref}${l.kind === 'receipt' && l.detail ? ` (${l.detail})` : ''}`
+    cells([slash(l.date), label, l.debit ? pdfInr(l.debit) : '', l.credit ? pdfInr(l.credit) : '', pdfDrcr(l.balance)])
   }
-  row(['', 'Total', pdfInr(st.debit), pdfInr(st.credit), ''], 'bold')
-  if (y + rowH > 280) {
-    doc.addPage()
-    y = 14
-  }
-  doc.setFillColor(...brand).rect(L, y, W, rowH + 1, 'F')
-  doc.setTextColor(255, 255, 255).setFont('helvetica', 'bold').setFontSize(10)
-  doc.text(`Closing balance${st.closing > 0.005 ? ' (pending)' : st.closing < -0.005 ? ' (advance)' : ''}`, cols[1]!.x, y + 6)
-  doc.text(pdfDrcr(st.closing), R - 2, y + 6, { align: 'right' })
-  y += rowH + 7
+  room(rowH)
+  cells(['', 'Total', pdfInr(st.debit), pdfInr(st.credit), ''], true)
 
-  doc.setTextColor(...muted).setFont('helvetica', 'normal').setFontSize(7.5)
-  doc.text('Dr = amount due from the buyer  ·  Cr = paid in advance  ·  Cancelled receipts are not included.', L, Math.min(y, 288))
-  doc.text('This is a computer-generated statement.', R, Math.min(y, 288), { align: 'right' })
+  // bank details / closing balance
+  const footH = 40
+  if (y + footH + 13 > 285) {
+    doc.addPage()
+    y = 12
+  }
+  doc.rect(L, y, W / 2, footH)
+  doc.rect(mid, y, W / 2, footH)
+  doc.setFont('helvetica', 'bold').setFontSize(9).text('BANK DETAILS', L + 3, y + 7)
+  doc.setFont('helvetica', 'normal').setFontSize(8.5)
+  doc.text((doc.splitTextToSize(bu?.account || '-', W / 2 - 6) as string[]).slice(0, 6), L + 3, y + 14)
+  doc.line(mid, y + 11, R, y + 11)
+  doc.setFont('helvetica', 'bold').setFontSize(10).text(`CLOSING BALANCE${st.closing > 0.005 ? ' (PENDING)' : st.closing < -0.005 ? ' (ADVANCE)' : ''}`, mid + 3, y + 7.5)
+  doc.text(pdfDrcr(st.closing), R - 3, y + 7.5, { align: 'right' })
+  doc.setFont('helvetica', 'normal').setFontSize(7.5).text('Dr = due from the buyer  ·  Cr = paid in advance', mid + 3, y + 17)
+  doc.setFont('helvetica', 'bold').setFontSize(9).text(`FOR ${buName.toUpperCase()}`, mid + 3, y + footH - 4)
+  y += footH
+
+  // notes
+  doc.rect(L, y, W, 13)
+  doc.setFont('helvetica', 'normal').setFontSize(7.5)
+  NOTES.forEach((t, i) => doc.text(t, L + 3, y + 5 + i * 5))
+
   return doc
 }
 

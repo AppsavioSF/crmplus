@@ -17,6 +17,7 @@ import { BOARD_IDS, createInvoiceTask, createItem, type Loaded } from '../lib/bo
 import { FieldInput, columnValue, findColumn, norm, type Value } from '../components/mondayForm'
 import { FreightInvoiceView } from '../components/FreightInvoice'
 import { buyerOfOrder, withPaymentColumns } from '../lib/transportPayments'
+import { TransportPaymentsView } from './TransportPayments'
 
 /* ---- the creation form, as on monday ---- */
 
@@ -94,6 +95,8 @@ export default function TransportInvoices() {
       enrich={withPaymentColumns}
       tabs={[
         { label: 'Freight Invoice', render: (data, reload) => <FreightInvoiceView data={data} reload={reload} /> },
+        // payments against these invoices; saving one refreshes the main table's paid columns
+        { label: 'Transport Payments', render: (_data, reload) => <TransportPaymentsView onChange={reload} /> },
       ]}
       action={(data, reload) => (
         <>

@@ -54,8 +54,8 @@ export function MondayBoardPage({
   const [search, setSearch] = useState('')
   /** Filter popup values: status column id → the label it must have. */
   const [filters, setFilters] = useState<Record<string, string>>({})
-  const [loading, setLoading] = useState(false)
-  const [loadedAt, setLoadedAt] = useState<Date | null>(null)
+  const [, setLoading] = useState(false)
+  const [, setLoadedAt] = useState<Date | null>(null)
   const [tab, setTab] = useState(0)
 
   const enrichRef = useRef(enrich)
@@ -123,7 +123,8 @@ export function MondayBoardPage({
     <div className="ttd-page">
       <header className="page-head page-head-center">
         <h1 title={subtitle}>{title}</h1>
-        {action?.(data, () => void load())}
+        {/* the board's own button ("+ New entry") belongs to the Main table, not the other tabs */}
+        {tab === 0 && action?.(data, () => void load())}
       </header>
 
       {tabs && tabs.length > 0 && (
@@ -161,15 +162,6 @@ export function MondayBoardPage({
             onFilter={(name, value) => setFilters((p) => ({ ...p, [name]: value }))}
             onClear={() => setFilters({})}
           >
-            <button
-              className="btn"
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-              title={loadedAt ? `Updated ${loadedAt.toLocaleTimeString()}` : undefined}
-            >
-              {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
           </GridToolbar>
           <BoardTable
             columns={columns}

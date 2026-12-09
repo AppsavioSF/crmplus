@@ -47,6 +47,8 @@ export interface InvoiceDue {
   paid: number
   pending: number
   status: 'Unpaid' | 'Partly Paid' | 'Paid' | ''
+  /** The invoice's business unit (name, address, phone, bank details), for the statement's header. */
+  bu?: { name: string; address: string; phone: string; account: string }
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -101,6 +103,10 @@ export async function invoiceDues(ti: BoardData, payments: Payment[], buyers: Bu
   const toCol = col((c) => c.type !== 'board_relation' && norm(c.title) === 'to')
   const tripCol = col((c) => c.type === 'board_relation' && norm(c.title) === 'transportertypedetails')
   const rows = (ti as Loaded).rows
+  const textOf = (it: { values: Record<string, { text: string }> }, title: string) => {
+    const c = col((x) => norm(x.title) === norm(title))
+    return c ? (it.values[c.id]?.text ?? '') : ''
+  }
 
   // the trips' orders, for invoices without a Buyer/to
   const orderOf = new Map<string, string>()
@@ -150,6 +156,12 @@ export async function invoiceDues(ti: BoardData, payments: Payment[], buyers: Bu
       paid,
       pending,
       status: !Number.isFinite(total) || total <= 0 ? '' : pending <= 0.004 ? 'Paid' : paid > 0 ? 'Partly Paid' : 'Unpaid',
+      bu: {
+        name: textOf(it, 'Business Unit Name') || (textOf(it, 'Business Units').split(',')[0] ?? '').trim(),
+        address: textOf(it, 'Address'),
+        phone: textOf(it, 'Phone 1'),
+        account: textOf(it, 'Account Details'),
+      },
     }
   })
 }

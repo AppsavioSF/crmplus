@@ -1940,3 +1940,22 @@ tr.tp-st-opening td, tr.tp-st-total td { background: var(--surface-2); }
   .soa-actions { margin-left: 0; }
   .soa-head, .soa-summary { padding-left: 16px; padding-right: 16px; }
 }
+
+/* Transport Payments: the statement inside its card */
+.tp-soa-body{padding:16px 20px 20px}
+/* Transport Payments: the Cancel payment pop-up */
+.tp-cx-card { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.tp-cx-card > div { min-width: 0; }
+.tp-cx-card dt { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.tp-cx-card dd { margin: 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.tp-cx-card .tp-cx-wide { grid-column: 1 / -1; }
+.tp-cx-card .tp-cx-amt { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding-top: 10px; border-top: 1px dashed var(--border); }
+.tp-cx-card .tp-cx-amt dd { font-size: 17px; font-weight: 700; }
+.tp-cx-warn { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; line-height: 1.45; }
+.tp-cx-warn svg { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tp-cx-field { margin: 0; }
+.tp-cx-field label { font-weight: 600; }
+.tp-cx-req { color: var(--crit); }
+.tp-cx-btn { background: var(--crit); border-color: var(--crit); color: #fff; }
+.tp-cx-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.tp-cx-btn:disabled { opacity: .55; cursor: not-allowed; }
