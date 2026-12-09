@@ -145,5 +145,20 @@ ok('role change is logged', log.some((r) => r.action === 'Changed role' && /Cust
 ok('switch off is logged', log.some((r) => r.action === 'Switched off account'))
 ok('a refused change logs nothing', !log.some((r) => /Admin Renamed: Admin ->/.test(r.detail ?? '')))
 
+// --- Business Units read (20261209110000) -----------------------------------
+await db.exec(`create table public.companies (id uuid primary key default gen_random_uuid(), name text, bank_account_1 text);
+  alter table public.companies enable row level security;
+  create policy companies_select on public.companies for select to authenticated using (true);
+  insert into public.companies (name, bank_account_1) values ('Home Unit', 'ACC-1');
+  grant select on public.companies to authenticated`)
+{ const e = await fails(fs.readFileSync(new URL('../../migrations/20261209110000_business_units_read_by_role.sql', import.meta.url), 'utf8')); ok('business units migration applies', !e, e) }
+const newbie = await one(`select id from profiles where name = 'Newbie'`)
+const sees = async (uid) => { await as(uid); await db.exec('set role authenticated'); const n = Number(await one('select count(*) from public.companies')); await db.exec('reset role'); return n }
+ok('Field Staff cannot read business units', (await sees(newbie)) === 0)
+ok('Dispatch Coordinator can read business units', (await sees(U.ops)) === 1)
+ok('Billing and Collections can read business units', (await sees(U.acc)) === 1)
+ok('Admin can read business units', (await sees(U.admin)) === 1)
+await as(null)
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

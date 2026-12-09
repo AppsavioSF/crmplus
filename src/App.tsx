@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
-import { RequireAuth, RequireGuest, RequirePermission } from './auth/guards'
+import { RequireAuth, RequireDashboard, RequireGuest, RequirePermission } from './auth/guards'
 import { useAuth } from './auth/AuthProvider'
 import { Loading } from './components/Loading'
 import Account from './pages/Account'
@@ -122,9 +122,15 @@ export default function App() {
           <Route path="/transport-invoices" element={<TransportInvoices />} />
           <Route path="/transport-payments" element={<TransportPayments />} />
           <Route path="/staff-expenses" element={<StaffExpenses />} />
-          <Route path="/sales-dashboard" element={<SalesDashboard />} />
-          <Route path="/billing-dashboard" element={<BillingDashboard />} />
-          <Route path="/collection-dashboard" element={<CollectionDashboard />} />
+          <Route element={<RequireDashboard path="/sales-dashboard" />}>
+            <Route path="/sales-dashboard" element={<SalesDashboard />} />
+          </Route>
+          <Route element={<RequireDashboard path="/billing-dashboard" />}>
+            <Route path="/billing-dashboard" element={<BillingDashboard />} />
+          </Route>
+          <Route element={<RequireDashboard path="/collection-dashboard" />}>
+            <Route path="/collection-dashboard" element={<CollectionDashboard />} />
+          </Route>
           <Route path="/collection-tasks" element={<ToTasks view="payments" />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/tasks/my" element={<MyTasks />} />
