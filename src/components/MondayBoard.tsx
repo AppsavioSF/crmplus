@@ -3,6 +3,7 @@
  *  app's own database (src/lib/boards.ts); there is no monday connection. */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { Loading } from './Loading'
 import { supabase } from '../lib/supabase'
@@ -29,6 +30,9 @@ export function MondayBoardPage({
   headers,
   arrange,
   enrich,
+  filterable,
+  extraFilters,
+  editForm,
 }: {
   board: BoardKey
   title: string
@@ -43,6 +47,14 @@ export function MondayBoardPage({
   arrange?: (columns: Column[]) => Column[]
   /** Adds to the loaded board before it is shown (e.g. worked-out columns). */
   enrich?: (data: BoardData) => Promise<BoardData>
+  /** Which status columns get a Filter dropdown (default: every status column). */
+  filterable?: (column: Column) => boolean
+  /** More Filter entries, after the status ones: a dropdown of the values `get` gives
+   *  ('list'), or a date the row's date must be on or after ('from') / on or before ('to'). */
+  extraFilters?: (data: BoardData) => { name: string; label: string; kind?: 'list' | 'from' | 'to'; get: (item: Item) => string }[]
+  /** Row Actions instead of checkboxes: a last "Actions" column whose menu has Edit (this form)
+   *  and Delete. Without it, rows have checkboxes and a Delete bar. */
+  editForm?: (item: Item, data: BoardData, close: () => void, saved: () => void) => ReactNode
 }) {
   const { canAny } = useAuth()
   const allowed = canAny('order.read', 'order.manage')
@@ -57,6 +69,7 @@ export function MondayBoardPage({
   const [, setLoading] = useState(false)
   const [, setLoadedAt] = useState<Date | null>(null)
   const [tab, setTab] = useState(0)
+  const [editing, setEditing] = useState<Item | null>(null)
 
   const enrichRef = useRef(enrich)
   enrichRef.current = enrich
@@ -90,19 +103,48 @@ export function MondayBoardPage({
 
   const columns = data ? (arrange ? arrange(data.columns) : data.columns) : []
   // the Filter popup: one filter per status column of the table, offering that column's labels
-  const filterCols = columns.filter((c) => c.type === 'status' && (c.labels ?? []).length > 0)
-  const filterDefs: FilterDef[] = filterCols.map((c) => ({
-    name: c.id,
-    label: headers?.[c.title] ?? c.title,
-    allLabel: `All ${(headers?.[c.title] ?? c.title).toLowerCase()}`,
-    options: (c.labels ?? []).map((l) => ({ value: l, label: l })),
-  }))
+  const filterCols = columns.filter((c) => c.type === 'status' && (c.labels ?? []).length > 0 && (!filterable || filterable(c)))
+  const extras = data && extraFilters ? extraFilters(data) : []
+  const filterDefs: FilterDef[] = [
+    ...filterCols.map((c) => ({
+      name: c.id,
+      label: headers?.[c.title] ?? c.title,
+      allLabel: `All ${(headers?.[c.title] ?? c.title).toLowerCase()}`,
+      options: (c.labels ?? []).map((l) => ({ value: l, label: l })),
+    })),
+    ...extras.map((x): FilterDef => {
+      if (x.kind === 'from' || x.kind === 'to') return { name: x.name, label: x.label, kind: 'date', options: [] }
+      const seen = [...new Set((data?.items ?? []).flatMap((it) => x.get(it).split(', ').map((v) => v.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+      return { name: x.name, label: x.label, allLabel: `All ${x.label.toLowerCase()}`, options: seen.map((v) => ({ value: v, label: v })) }
+    }),
+  ]
+  const passExtra = (it: Item) =>
+    extras.every((x) => {
+      const want = filters[x.name]
+      if (!want) return true
+      const got = x.get(it)
+      if (x.kind === 'from') return !!got && got.slice(0, 10) >= want
+      if (x.kind === 'to') return !!got && got.slice(0, 10) <= want
+      return got.split(', ').map((v) => v.trim()).includes(want)
+    })
   const term = search.trim().toLowerCase()
   const rows = (data?.items ?? []).filter(
     (it) =>
       filterCols.every((c) => !filters[c.id] || (it.values[c.id]?.text ?? '') === filters[c.id]) &&
+      passExtra(it) &&
       (!term || it.name.toLowerCase().includes(term) || Object.values(it.values).some((v) => v.text.toLowerCase().includes(term))),
   )
+
+  async function removeOne(it: Item) {
+    if (!data) return
+    if (!window.confirm(`Delete ${it.name}? This cannot be undone.`)) return
+    try {
+      await deleteItems((data as BoardData & { boardId: string }).boardId, [it.id])
+      await load()
+    } catch (e) {
+      window.alert(e instanceof Error ? `Could not delete: ${e.message}` : 'Could not delete.')
+    }
+  }
 
   async function removeSelected() {
     if (!data || selected.size === 0) return
@@ -130,7 +172,7 @@ export function MondayBoardPage({
       {tabs && tabs.length > 0 && (
         <BoardTabs
           label="Views"
-          tabs={['Main table', ...tabs.map((t) => t.label)].map((label, i) => ({ key: String(i), label }))}
+          tabs={['Main Table', ...tabs.map((t) => t.label)].map((label, i) => ({ key: String(i), label }))}
           active={String(tab)}
           onChange={(k) => setTab(Number(k))}
         />
@@ -148,9 +190,9 @@ export function MondayBoardPage({
       ) : data && tab > 0 && tabs?.[tab - 1] ? (
         tabs[tab - 1]!.render(data, () => void load())
       ) : data ? (
-        <section className="card grid-card" aria-label="Main table">
+        <section className="card grid-card" aria-label="Main Table">
           <GridToolbar
-            title="Main table"
+            title="Main Table"
             total={rows.length}
             singular="row"
             plural="rows"
@@ -169,10 +211,19 @@ export function MondayBoardPage({
             boardId={(data as BoardData & { boardId?: string }).boardId}
             headers={headers}
             resetKey={`${term}|${JSON.stringify(filters)}`}
-            selected={canDelete ? selected : undefined}
+            selected={canDelete && !editForm ? selected : undefined}
             onSelect={setSelected}
+            actions={
+              editForm && canDelete
+                ? (it) => <RowActions name={it.name} onEdit={() => setEditing(it)} onDelete={() => void removeOne(it)} />
+                : undefined
+            }
           />
-          {selected.size > 0 && (
+          {editing && editForm?.(editing, data, () => setEditing(null), () => {
+            setEditing(null)
+            void load()
+          })}
+          {!editForm && selected.size > 0 && (
             <div className="mb-selbar" role="region" aria-label="Selected items">
               <span className="mb-selcount">{selected.size}</span>
               <span className="mb-sellabel">Item{selected.size === 1 ? '' : 's'} selected</span>
@@ -248,6 +299,7 @@ export function BoardTable({
   resetKey = '',
   selected,
   onSelect,
+  actions,
 }: {
   columns: Column[]
   items: Item[]
@@ -257,6 +309,8 @@ export function BoardTable({
   /** Row checkboxes (as monday's), when given. */
   selected?: Set<string>
   onSelect?: (s: Set<string>) => void
+  /** A last "Actions" column, when given. */
+  actions?: (item: Item) => ReactNode
 }) {
   const paging = usePaging(items, resetKey)
   const pick = !!selected && !!onSelect
@@ -286,12 +340,13 @@ export function BoardTable({
             {columns.map((c) => (
               <th key={c.id}>{head(c)}</th>
             ))}
+            {actions && <th className="mb-actions">Actions</th>}
           </tr>
         </thead>
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td className="bgroup-empty muted" colSpan={Math.max(columns.length + (pick ? 1 : 0), 1)}>No rows match that search or filter.</td>
+              <td className="bgroup-empty muted" colSpan={Math.max(columns.length + (pick ? 1 : 0) + (actions ? 1 : 0), 1)}>No rows match that search or filter.</td>
             </tr>
           ) : (
             paging.visible.map((it) => (
@@ -317,6 +372,7 @@ export function BoardTable({
                     )}
                   </td>
                 ))}
+                {actions && <td className="mb-actions">{actions(it)}</td>}
               </tr>
             ))
           )}
@@ -325,6 +381,62 @@ export function BoardTable({
     </CappedTableWrap>
     </div>
     <GridPager {...paging.pager} singular="row" plural="rows" />
+    </>
+  )
+}
+
+/** A row's "Actions" button and its menu (Edit, Delete). The menu is drawn on the page,
+ *  so the table's scrolling frame does not cut it off. */
+function RowActions({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) {
+  const btn = useRef<HTMLButtonElement>(null)
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null)
+  useEffect(() => {
+    if (!at) return
+    const close = (e: Event) => {
+      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return
+      if (e.type === 'mousedown' && (e.target as HTMLElement).closest?.('.mb-menu')) return
+      setAt(null)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [at])
+  const toggle = () => {
+    if (at) return setAt(null)
+    const r = btn.current!.getBoundingClientRect()
+    setAt({ top: r.bottom + 4, right: window.innerWidth - r.right })
+  }
+  const pick = (fn: () => void) => () => {
+    setAt(null)
+    fn()
+  }
+  return (
+    <>
+      <button ref={btn} type="button" className="mb-actbtn" aria-haspopup="menu" aria-expanded={!!at} aria-label={`Actions for ${name}`} onClick={toggle}>
+        Actions
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {at &&
+        createPortal(
+          <div className="mb-menu" role="menu" style={{ top: at.top, right: at.right }}>
+            <button type="button" role="menuitem" onClick={pick(onEdit)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
+              Edit
+            </button>
+            <button type="button" role="menuitem" className="danger" onClick={pick(onDelete)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
+              Delete
+            </button>
+          </div>,
+          document.body,
+        )}
     </>
   )
 }

@@ -55,6 +55,8 @@ export interface Loaded extends BoardData {
   /** every loaded row, any board: "<boardId>:<itemId>" -> row */
   rows: Map<string, { boardId: string; item: Item }>
   boards: Map<string, StoredBoard>
+  /** The highest number of a deleted row that was linked (not to be reused); 0 when none. */
+  usedNumber?: number
 }
 
 export async function loadBoard(key: BoardKey): Promise<Loaded> {
@@ -150,7 +152,7 @@ export async function loadBoard(key: BoardKey): Promise<Loaded> {
     })
   }
 
-  return { board: mainBoard.name, boardId: mainBoard.board_id, columns: mainBoard.columns, items, linked, rows, boards }
+  return { board: mainBoard.name, boardId: mainBoard.board_id, columns: mainBoard.columns, items, linked, rows, boards, usedNumber: await usedNumber(mainBoard.board_id) }
 }
 
 /* ---- the app's own Dispatch and Billing / Sales Confirmation records ---- */
@@ -568,6 +570,67 @@ async function readRow(boardId: string, itemId: string): Promise<StoredItem | nu
   return (data as StoredItem | null) ?? null
 }
 
+/** Where a Transporter Type Details / Transport Invoice row keeps who last changed it (not a board column). */
+export const MODIFIED_BY = 'modified_by'
+/** The table column that shows it, placed after Person. */
+export const MODIFIED_COLUMN: Column = { id: MODIFIED_BY, title: 'Modified By', type: 'people' }
+/** The boards whose rows record Person (creator) and Modified By. */
+const TRACKED = (boardId: string) => boardId === BOARD_IDS.ttd || boardId === BOARD_IDS.transport_invoice
+const isPersonColumn = (c: Column) => c.type === 'people' && norm(c.title) === 'person'
+
+/** Person, for rows that have none: the account that created the row in the app. */
+export async function withCreators<T extends BoardData>(data: T): Promise<T> {
+  const personCol = data.columns.find(isPersonColumn)
+  const boardId = (data as Partial<Loaded>).boardId
+  if (!personCol || !boardId) return data
+  const missing = data.items.filter((it) => !it.values[personCol.id]?.text)
+  if (!missing.length) return data
+  try {
+    const { data: rows } = await supabase.from('board_items').select('item_id, created_by').eq('board_id', boardId).in('item_id', missing.map((it) => it.id))
+    const by = new Map(((rows ?? []) as { item_id: string; created_by: string | null }[]).filter((r) => r.created_by).map((r) => [r.item_id, r.created_by!]))
+    const ids = [...new Set(by.values())]
+    if (!ids.length) return data
+    const { data: people } = await supabase.from('profiles').select('id, name, email').in('id', ids)
+    const names = new Map(((people ?? []) as { id: string; name: string | null; email: string | null }[]).map((p) => [p.id, p.name || p.email || '']))
+    for (const it of missing) {
+      const who = names.get(by.get(it.id) ?? '')
+      if (who) it.values[personCol.id] = { text: who }
+    }
+  } catch {
+    // Person stays as it is
+  }
+  return data
+}
+
+const names = new Map<string, Promise<string>>()
+/** The signed-in person's name (their profile), for Person / Modified By. */
+export async function signedInName(): Promise<string> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const user = data.session?.user
+    if (!user) return ''
+    let name = names.get(user.id)
+    if (!name) {
+      name = (async () => {
+        const { data: p } = await supabase.from('profiles').select('name,email').eq('id', user.id).maybeSingle()
+        const row = p as { name?: string | null; email?: string | null } | null
+        return row?.name || row?.email || user.email || ''
+      })()
+      names.set(user.id, name)
+    }
+    return await name
+  } catch {
+    return ''
+  }
+}
+
+/** On a Transporter Type Details / Transport Invoice row: who changed it ({} on other boards). */
+async function stamp(boardId: string): Promise<Record<string, Cell>> {
+  if (!TRACKED(boardId)) return {}
+  const who = await signedInName()
+  return who ? { [MODIFIED_BY]: { text: who } } : {}
+}
+
 /** Adds `linkId` to a row's link column (and the name to its text). */
 async function addLink(boardId: string, itemId: string, colId: string, linkId: string, linkName: string, extra: Record<string, Cell> = {}) {
   const row = await readRow(boardId, itemId)
@@ -595,6 +658,12 @@ export async function createItem(boardId: string, name: string, columnValues: Re
     const cell = toCell(v, nameOf)
     if (cell) values[colId] = cell
   }
+  // a new trip or invoice: Person is who created it (Modified By stays empty until someone edits it)
+  if (TRACKED(boardId)) {
+    const who = await signedInName()
+    const personCol = board.columns.find(isPersonColumn)
+    if (who && personCol && !values[personCol.id]?.text) values[personCol.id] = { text: who }
+  }
   const { data: idData, error: idErr } = await supabase.rpc('next_board_item_id')
   if (idErr || typeof idData !== 'string') throw new Error(idErr?.message ?? 'Could not number the new row')
   const { error } = await supabase.from('board_items').insert({ board_id: boardId, item_id: idData, name, values })
@@ -621,12 +690,96 @@ export async function createItem(boardId: string, name: string, columnValues: Re
   return { id: idData }
 }
 
+/** Saves an edited row: its name and the form's columns (`formCols`; a form column with
+ *  no value is cleared). Other values are kept. A link added to a two-way column is added
+ *  on the other side too. On Transporter Type Details / Transport Invoice, Modified By becomes the signed-in person. */
+export async function updateItem(boardId: string, itemId: string, name: string, columnValues: Record<string, unknown>, formCols: string[], data?: Loaded): Promise<void> {
+  const board = data?.boards.get(boardId) ?? (await readBoard(boardId))
+  if (!board) throw new Error('That board has not been copied into the app.')
+  const row = await readRow(boardId, itemId)
+  if (!row) throw new Error('That row no longer exists.')
+  const nameOf = (id: string) => {
+    if (data) for (const [k, r] of data.rows) if (k.endsWith(`:${id}`)) return r.item.name
+    return id
+  }
+  const before = row.values ?? {}
+  const values: Record<string, Cell> = { ...before }
+  for (const colId of formCols) {
+    const cell = toCell(columnValues[colId], nameOf)
+    if (cell) values[colId] = cell
+    else delete values[colId]
+  }
+  Object.assign(values, await stamp(boardId))
+  const { error } = await supabase.from('board_items').update({ name, values, updated_at: new Date().toISOString() }).eq('board_id', boardId).eq('item_id', itemId)
+  if (error) throw new Error(error.message)
+
+  // the other side of two-way links, for links that are new
+  for (const [aBoard, aTitle, bBoard, bTitle] of TWO_WAY) {
+    for (const [from, fromTitle, to, toTitle] of [
+      [aBoard, aTitle, bBoard, bTitle],
+      [bBoard, bTitle, aBoard, aTitle],
+    ] as const) {
+      if (from !== boardId) continue
+      const col = board.columns.find((c) => c.type === 'board_relation' && norm(c.title) === norm(fromTitle))
+      if (!col) continue
+      const had = new Set(before[col.id]?.ids ?? [])
+      const added = (values[col.id]?.ids ?? []).filter((id) => !had.has(id))
+      if (!added.length) continue
+      const other = data?.boards.get(to) ?? (await readBoard(to))
+      const back = other?.columns.find((c) => c.type === 'board_relation' && norm(c.title) === norm(toTitle))
+      if (!back) continue
+      for (const id of added) await addLink(to, id, back.id, itemId, name)
+    }
+  }
+}
+
+/** A row's number: the last digits of its name (Serial No. "20", KT INV. NO. "TI - 020"). */
+function rowNumber(name: string): number {
+  const m = /(\d+)\s*$/.exec(name.trim())
+  const n = m ? parseInt(m[1]!, 10) : NaN
+  return Number.isFinite(n) && n < 1e9 ? n : 0
+}
+
+/** The board's kept number (board_snapshots.used_number); 0 when none or not set up yet. */
+async function usedNumber(boardId: string): Promise<number> {
+  if (!TRACKED(boardId)) return 0
+  try {
+    const { data, error } = await supabase.from('board_snapshots').select('used_number').eq('board_id', boardId).maybeSingle()
+    if (error) return 0
+    return Number((data as { used_number?: number } | null)?.used_number) || 0
+  } catch {
+    return 0
+  }
+}
+
+/** Before deleting rows: a row linked to another board keeps its number, so the
+ *  next new row does not reuse it (an unlinked row's number is free again). */
+async function keepLinkedNumbers(boardId: string, itemIds: string[]): Promise<void> {
+  if (!TRACKED(boardId)) return
+  try {
+    const board = await readBoard(boardId)
+    if (!board) return
+    const rel = board.columns.filter((c) => c.type === 'board_relation')
+    const { data } = await supabase.from('board_items').select('item_id, name, values').eq('board_id', boardId).in('item_id', itemIds)
+    let max = 0
+    for (const r of (data ?? []) as StoredItem[]) {
+      const linked = rel.some((c) => (r.values?.[c.id]?.ids ?? []).length > 0)
+      if (linked) max = Math.max(max, rowNumber(r.name))
+    }
+    if (!max || max <= (await usedNumber(boardId))) return
+    await supabase.from('board_snapshots').update({ used_number: max }).eq('board_id', boardId)
+  } catch {
+    // numbering falls back to the rows still there
+  }
+}
+
 /** Deletes rows, as monday's "Delete" on selected items. The rows linked to
  *  them (a trip's "Transport Invoice", an invoice's "link to Transporter Type
  *  Details") drop the link; a trip with no invoice left is unticked. */
 export async function deleteItems(boardId: string, itemIds: string[]): Promise<void> {
   if (!itemIds.length) return
   const gone = new Set(itemIds)
+  await keepLinkedNumbers(boardId, itemIds)
   const { error } = await supabase.from('board_items').delete().eq('board_id', boardId).in('item_id', itemIds)
   if (error) throw new Error(error.message)
   for (const other of [BOARD_IDS.ttd, BOARD_IDS.transport_invoice, TASK_BOARD_ID]) {

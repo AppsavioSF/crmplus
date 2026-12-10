@@ -714,7 +714,7 @@ tr.clickable { cursor: pointer; }
 .gk-panel-grid { display: grid; gap: 12px 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .gk-filter-field { display: grid; gap: 4px; }
 .gk-filter-field span { font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.gk-filter-field select { height: 40px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 0 8px; font: 400 14px/1 var(--body); }
+.gk-filter-field :is(select, input[type="date"]) { height: 40px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 0 8px; font: 400 14px/1 var(--body); }
 .gk-panel-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
 .gk-link { background: none; border: 0; padding: 0; color: var(--ink-2); font: 500 14px/1 var(--body); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .gk-link:hover { color: var(--ink); }
@@ -1902,7 +1902,7 @@ tr.tp-st-opening td, tr.tp-st-total td { background: var(--surface-2); }
 .soa-empty svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .soa-empty p { margin: 0; }
 .soa { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
-.soa-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border); }
+.soa-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border); }
 .soa-org { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); }
 .soa-title { margin: 0; font-size: 21px; font-weight: 700; color: var(--ink); }
 .soa-meta { display: flex; flex-wrap: wrap; gap: 28px; margin: 0; }
@@ -1959,3 +1959,51 @@ tr.tp-st-opening td, tr.tp-st-total td { background: var(--surface-2); }
 .tp-cx-btn { background: var(--crit); border-color: var(--crit); color: #fff; }
 .tp-cx-btn:hover:not(:disabled) { filter: brightness(1.08); }
 .tp-cx-btn:disabled { opacity: .55; cursor: not-allowed; }
+/* Transport Payments: Filter to the right of + New payment */
+.tp-pay-card .gk-controls .gk-filter { order: 2; }
+
+/* Transporter Type Details / Transport Invoice filter panel: equal-sized fields in a tidy grid */
+.ttd-page .gk-panel { padding: 18px 24px 20px; }
+.ttd-page .gk-panel-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 20px; }
+.ttd-page .gk-filter-field { min-width: 0; gap: 6px; }
+.ttd-page .gk-filter-field :is(select, input[type="date"]) { width: 100%; min-width: 0; box-sizing: border-box; padding: 0 10px; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .ttd-page .gk-panel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ttd-page .gk-panel-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Row "Actions" column and menu (Transporter Type Details) */
+.ttd-board th.mb-actions, .ttd-board td.mb-actions { position: sticky; right: 0; background: var(--surface, #fff); text-align: center; white-space: nowrap; box-shadow: -1px 0 0 var(--border); }
+.ttd-board th.mb-actions { background: var(--surface-2, #f7f7f8); }
+.mb-actbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface, #fff); color: var(--ink); font: 500 13px/1 var(--body); cursor: pointer; }
+.mb-actbtn:hover, .mb-actbtn[aria-expanded="true"] { background: var(--surface-2, #f4f4f5); }
+.mb-actbtn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mb-menu { position: fixed; z-index: 60; min-width: 150px; padding: 4px; background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, .16); }
+.mb-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 400 14px/1.2 var(--body); text-align: left; cursor: pointer; }
+.mb-menu button:hover { background: var(--surface-2, #f4f4f5); }
+.mb-menu button.danger { color: #c0392b; }
+.mb-menu button.danger:hover { background: #fdecea; }
+.mb-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Statement of Accounts: Filter / Excel / Download PDF on the right of the card header;
+   the Filter panel holds Buyer, From and To, evenly on one line */
+.grid-card > .gk-head .soa-actions { margin-left: auto; padding-bottom: 0; align-items: center; flex-wrap: nowrap; }
+.soa-panel .soa-filters-even { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: end; }
+.soa-panel .field { margin: 0; min-width: 0; }
+.soa-panel :is(.ss, .ss-btn, input[type="date"]) { width: 100%; box-sizing: border-box; }
+.soa-panel :is(.ss-btn, input[type="date"]) { height: 44px; }
+@media (max-width: 760px) { .soa-panel .soa-filters-even { grid-template-columns: minmax(0, 1fr); } }
+
+
+/* Link picker where the field itself is the search box (Transport Invoice → Transporter Type Details) */
+.ss-inline .ss-field { cursor: text; padding-right: 36px; }
+.ss-inline .ss-field::placeholder { color: var(--ink-3); }
+.ss-inline .ss-field-caret { position: absolute; right: 12px; top: 50%; margin-top: -8px; pointer-events: none; }
+.ss-inline .ss-head { margin-top: 0; }
+.soa-panel .ss-inline .ss-field { height: 44px; }
+
+/* Transport payment form: Mode of Payment with its own fields in one box */
+.tp-mode-box { display: grid; gap: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.tp-mode-box .field { margin: 0; }
+.tp-mode-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; padding-top: 14px; border-top: 1px dashed var(--border-strong); }
+.tp-mode-fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tp-mode-fields input { width: 100%; box-sizing: border-box; background: var(--surface); }
+@media (max-width: 760px) { .tp-mode-fields, .tp-mode-fields.three { grid-template-columns: minmax(0, 1fr); } }

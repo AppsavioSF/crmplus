@@ -14,12 +14,15 @@ function SearchPicker({
   options,
   value,
   onChange,
+  inline = false,
 }: {
   id: string
   label: string
   options: { id: string; name: string }[]
   value: string | undefined
   onChange: (id: string) => void
+  /** The field itself is the search box (no separate search, Close button or count). */
+  inline?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -53,6 +56,74 @@ function SearchPicker({
       <button id={id} type="button" className="ss-btn" disabled>
         <span className="ss-placeholder">No values</span>
       </button>
+    )
+  }
+
+  const list = (
+    <ul className="ss-list" role="listbox">
+      {shown.length === 0 ? (
+        <li className="ss-empty">Nothing matches “{q.trim()}”</li>
+      ) : (
+        shown.map((o) => (
+          <li key={o.id}>
+            <button
+              type="button"
+              role="option"
+              aria-selected={o.id === value}
+              className={o.id === value ? 'ss-item on' : 'ss-item'}
+              onClick={() => {
+                onChange(o.id)
+                setOpen(false)
+                setQ('')
+              }}
+            >
+              {o.name}
+            </button>
+          </li>
+        ))
+      )}
+    </ul>
+  )
+
+  if (inline) {
+    return (
+      <div className="ss ss-inline" ref={ref}>
+        <input
+          id={id}
+          role="combobox"
+          aria-expanded={open}
+          autoComplete="off"
+          className={open ? 'ss-btn ss-field open' : 'ss-btn ss-field'}
+          placeholder={`-- Select ${label} --`}
+          value={open ? q : chosen?.name ?? ''}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onChange={(e) => {
+            setQ(e.target.value)
+            setOpen(true)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && open && shown.length > 0) {
+              e.preventDefault()
+              onChange(shown[0]!.id)
+              setOpen(false)
+              setQ('')
+            } else if (e.key === 'Tab') {
+              setOpen(false)
+              setQ('')
+            }
+          }}
+        />
+        <svg viewBox="0 0 24 24" aria-hidden="true" className={open ? 'ss-caret ss-field-caret up' : 'ss-caret ss-field-caret'}><path d="M6 9l6 6 6-6" /></svg>
+        {open && (
+          <div className="ss-panel">
+            <div className="ss-head">
+              <span>{label}</span>
+            </div>
+            {list}
+          </div>
+        )}
+      </div>
     )
   }
 
@@ -100,29 +171,7 @@ function SearchPicker({
             <span>{label}</span>
             <span className="ss-count">{shown.length}</span>
           </div>
-          <ul className="ss-list" role="listbox">
-            {shown.length === 0 ? (
-              <li className="ss-empty">Nothing matches “{q.trim()}”</li>
-            ) : (
-              shown.map((o) => (
-                <li key={o.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={o.id === value}
-                    className={o.id === value ? 'ss-item on' : 'ss-item'}
-                    onClick={() => {
-                      onChange(o.id)
-                      setOpen(false)
-                      setQ('')
-                    }}
-                  >
-                    {o.name}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
+          {list}
         </div>
       )}
     </div>
@@ -180,6 +229,7 @@ export function FieldInput({
   onChange,
   readOnly = false,
   withTime = false,
+  inline = false,
 }: {
   id: string
   fieldKey: string
@@ -190,6 +240,8 @@ export function FieldInput({
   readOnly?: boolean
   /** date columns: a time box beside the date */
   withTime?: boolean
+  /** link columns: type into the field itself to search */
+  inline?: boolean
 }) {
   if (readOnly && col?.type !== 'checkbox') return <input id={id} value={value.text ?? ''} readOnly />
   switch (col?.type) {
@@ -219,7 +271,7 @@ export function FieldInput({
         </select>
       )
     case 'board_relation':
-      return <SearchPicker id={id} label={fieldKey} options={options} value={value.id} onChange={(next) => onChange({ id: next })} />
+      return <SearchPicker id={id} label={fieldKey} options={options} value={value.id} onChange={(next) => onChange({ id: next })} inline={inline} />
 
     case 'long_text':
       return <textarea id={id} rows={4} placeholder={`Enter ${fieldKey}`} value={value.text ?? ''} onChange={(e) => onChange({ text: e.target.value })} />
@@ -228,4 +280,16 @@ export function FieldInput({
     default:
       return <input id={id} placeholder={`Enter ${fieldKey}`} value={value.text ?? ''} onChange={(e) => onChange({ text: e.target.value })} />
   }
+}
+
+/** A saved cell as a form field's value (for Edit). */
+export function cellToValue(col: Column, cell: { text: string; ids?: string[] } | undefined): Value | undefined {
+  if (!cell) return undefined
+  if (col.type === 'board_relation') return cell.ids?.[0] ? { id: cell.ids[0] } : undefined
+  if (col.type === 'date') {
+    const [d = '', t = ''] = cell.text.split(' ')
+    return d ? { text: d, ...(t ? { time: t.slice(0, 5) } : {}) } : undefined
+  }
+  if (col.type === 'checkbox') return { checked: !!cell.text && cell.text !== 'false' }
+  return cell.text ? { text: cell.text } : undefined
 }

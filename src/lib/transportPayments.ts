@@ -178,7 +178,8 @@ export async function withPaymentColumns(data: BoardData): Promise<BoardData> {
     const extra: Column[] = [
       { id: 'pay_paid', title: 'Amount Paid', type: 'numbers' },
       { id: 'pay_pending', title: 'Balance Pending', type: 'numbers' },
-      { id: 'pay_status', title: 'Payment Status', type: 'text' },
+      // a status column, so the Main table's Filter offers it
+      { id: 'pay_status', title: 'Payment Status', type: 'status', labels: ['Unpaid', 'Partly Paid', 'Paid'] },
     ]
     for (const it of data.items) {
       const d = dues.get(it.id)

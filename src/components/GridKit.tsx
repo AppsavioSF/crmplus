@@ -17,6 +17,8 @@ export interface FilterDef {
   options: readonly { value: string; label: string }[]
   /** The "no filter" entry, e.g. "All zones". */
   allLabel?: string
+  /** 'date' shows a date picker instead of a dropdown (default: dropdown). */
+  kind?: 'select' | 'date'
 }
 
 /* ---- toolbar ------------------------------------------------------------- */
@@ -105,6 +107,9 @@ export function GridToolbar({
             {filters.map((f) => (
               <label key={f.name} className="gk-filter-field">
                 <span>{f.label}</span>
+                {f.kind === 'date' ? (
+                  <input type="date" value={values[f.name] ?? ''} onChange={(e) => onFilter?.(f.name, e.target.value)} />
+                ) : (
                 <select value={values[f.name] ?? ''} onChange={(e) => onFilter?.(f.name, e.target.value)}>
                   <option value="">{f.allLabel ?? 'Any'}</option>
                   {f.options.map((o) => (
@@ -113,6 +118,7 @@ export function GridToolbar({
                     </option>
                   ))}
                 </select>
+                )}
               </label>
             ))}
           </div>

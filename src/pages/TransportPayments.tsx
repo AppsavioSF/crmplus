@@ -13,7 +13,7 @@ import { Drawer } from '../components/Drawer'
 import { Modal } from '../components/Modal'
 import { BoardTabs } from '../components/board/BoardTabs'
 import { CappedTableWrap } from '../components/CappedTableWrap'
-import { GridPager, GridToolbar, usePaging } from '../components/GridKit'
+import { GridPager, GridToolbar, usePaging, type FilterDef } from '../components/GridKit'
 import { Loading } from '../components/Loading'
 import { FieldInput } from '../components/mondayForm'
 import type { Column } from '../components/MondayBoard'
@@ -115,7 +115,7 @@ export function TransportPaymentsView({ standalone = false, onChange }: { standa
         variant="sub"
         label="Transport payments"
         tabs={[
-          { key: 'payments', label: 'Payments', count: data?.payments.length },
+          { key: 'payments', label: 'Payments' },
           { key: 'statement', label: 'Statement of Accounts' },
         ]}
         active={tab}
@@ -142,15 +142,7 @@ export function TransportPaymentsView({ standalone = false, onChange }: { standa
         <PaymentsTable data={data} canManage={canManage} loading={loading} reload={changed} onNotice={setNotice} newButton={newPayment} />
       ) : data ? (
         <section className="card grid-card" aria-label="Statement of Accounts">
-          <div className="gk-head">
-            <div className="gk-title">
-              <h2>Statement of Accounts</h2>
-              <p>A buyer's invoices and payments, with the running balance</p>
-            </div>
-          </div>
-          <div className="tp-soa-body">
-            <StatementView data={data} />
-          </div>
+          <StatementView data={data} />
         </section>
       ) : null}
 
@@ -187,12 +179,19 @@ function PaymentsTable({ data, canManage, reload, onNotice, newButton }: { data:
   const buyerName = useMemo(() => new Map(data.buyers.map((b) => [b.id, b.name])), [data.buyers])
   const invName = useMemo(() => new Map(data.dues.map((d) => [d.id, d.name])), [data.dues])
   const term = search.trim().toLowerCase()
+  // Filter: the buyers who have payments
+  const [filters, setFilters] = useState<Record<string, string>>({})
+  const buyerFilter: FilterDef[] = useMemo(() => {
+    const ids = [...new Set(data.payments.map((p) => p.buyer_id))]
+    const options = ids.map((id) => ({ value: id, label: buyerName.get(id) ?? id })).sort((a, b) => a.label.localeCompare(b.label))
+    return [{ name: 'buyer', label: 'Buyer', options, allLabel: 'All buyers' }]
+  }, [data.payments, buyerName])
   const rows = data.payments.filter((p) =>
-    !term ||
+    (!filters.buyer || p.buyer_id === filters.buyer) && (!term ||
     [p.receipt_no, buyerName.get(p.buyer_id) ?? '', p.mode, p.doc_no ?? '', p.remarks ?? '', ...p.allocations.map((a) => invName.get(a.invoice_item_id) ?? '')]
-      .some((t) => t.toLowerCase().includes(term)),
+      .some((t) => t.toLowerCase().includes(term))),
   )
-  const paging = usePaging(rows, term)
+  const paging = usePaging(rows, `${term}|${filters.buyer ?? ''}`)
 
   // the Cancel pop-up: the payment being cancelled, the reason typed, any error
   const [cancelling, setCancelling] = useState<Payment | null>(null)
@@ -221,7 +220,7 @@ function PaymentsTable({ data, canManage, reload, onNotice, newButton }: { data:
   }
 
   return (
-    <section className="card grid-card" aria-label="Payments">
+    <section className="card grid-card tp-pay-card" aria-label="Payments">
       <GridToolbar
         title="Payments"
         total={rows.length}
@@ -230,6 +229,10 @@ function PaymentsTable({ data, canManage, reload, onNotice, newButton }: { data:
         query={search}
         onQuery={setSearch}
         searchPlaceholder="Search payments"
+        filters={buyerFilter}
+        values={filters}
+        onFilter={(name, value) => setFilters((p) => ({ ...p, [name]: value }))}
+        onClear={() => setFilters({})}
       >
         {newButton}
       </GridToolbar>
@@ -251,7 +254,7 @@ function PaymentsTable({ data, canManage, reload, onNotice, newButton }: { data:
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="bgroup-empty muted" colSpan={canManage ? 9 : 8}>{term ? 'No payment matches that search.' : 'No payments yet.'}</td></tr>
+              <tr><td className="bgroup-empty muted" colSpan={canManage ? 9 : 8}>{term || filters.buyer ? 'No payment matches that search or filter.' : 'No payments yet.'}</td></tr>
             ) : (
               paging.visible.map((p) => {
                 const applied = p.allocations.reduce((s, a) => s + a.amount, 0)
@@ -441,15 +444,9 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
                   setBuyerId(v.id ?? '')
                   setApply({})
                 }}
+                inline
               />
               <p className="field-hint">Buyers with transport invoices</p>
-            </div>
-            <div className="field ttd-field">
-              <label htmlFor="tp-mode">Mode of Payment</label>
-              <select id="tp-mode" className={mode ? 'ttd-status on' : 'ttd-status'} value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                <option value="">-- Select Mode --</option>
-                {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
             </div>
             <div className="field ttd-field">
               <label htmlFor="tp-amount">Amount</label>
@@ -466,22 +463,36 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
                 }}
               />
             </div>
-            <div className="field ttd-field">
-              <label htmlFor="tp-doc">{docLabel}</label>
-              <input id="tp-doc" placeholder={`Enter ${docLabel}`} value={docNo} onChange={(e) => setDocNo(e.target.value)} />
+            {/* Mode of Payment on its own line, with the fields of the chosen mode inside the same box */}
+            <div className="tp-wide tp-mode-box">
+              <div className="field ttd-field">
+                <label htmlFor="tp-mode">Mode of Payment</label>
+                <select id="tp-mode" className={mode ? 'ttd-status on' : 'ttd-status'} value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                  <option value="">-- Select Mode --</option>
+                  {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+              {mode && (
+                <div className={mode === 'Cheque' ? 'tp-mode-fields three' : 'tp-mode-fields'}>
+                  <div className="field ttd-field">
+                    <label htmlFor="tp-doc">{docLabel}</label>
+                    <input id="tp-doc" placeholder={`Enter ${docLabel}`} value={docNo} onChange={(e) => setDocNo(e.target.value)} />
+                  </div>
+                  {mode === 'Cheque' && (
+                    <>
+                      <div className="field ttd-field">
+                        <label htmlFor="tp-bank">Bank</label>
+                        <input id="tp-bank" placeholder="Enter Bank" value={bank} onChange={(e) => setBank(e.target.value)} />
+                      </div>
+                      <div className="field ttd-field">
+                        <label htmlFor="tp-cdate">Cheque Date</label>
+                        <input id="tp-cdate" type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
-            {mode === 'Cheque' && (
-              <>
-                <div className="field ttd-field">
-                  <label htmlFor="tp-bank">Bank</label>
-                  <input id="tp-bank" placeholder="Enter Bank" value={bank} onChange={(e) => setBank(e.target.value)} />
-                </div>
-                <div className="field ttd-field">
-                  <label htmlFor="tp-cdate">Cheque Date</label>
-                  <input id="tp-cdate" type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
-                </div>
-              </>
-            )}
             <div className="field ttd-field tp-wide">
               <label htmlFor="tp-remarks">Remarks</label>
               <textarea id="tp-remarks" rows={2} placeholder="Enter Remarks" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
@@ -569,6 +580,7 @@ function StatementView({ data }: { data: Loaded }) {
   const [buyerId, setBuyerId] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState(today())
+  const [filtersOpen, setFiltersOpen] = useState(true)
   const buyer = buyers.find((b) => b.id === buyerId)
   const st = useMemo(() => (buyerId ? buildStatement(buyerId, from, to, data.dues, data.payments) : null), [buyerId, from, to, data])
   // the business unit on the buyer's latest invoice heads the PDF, as on the freight invoice
@@ -592,20 +604,25 @@ function StatementView({ data }: { data: Loaded }) {
 
   return (
     <>
-      <div className="soa-filters">
-        <div className="field ttd-field soa-buyer">
-          <label htmlFor="st-buyer">Buyer</label>
-          <FieldInput id="st-buyer" fieldKey="Buyer" col={BUYER_COL} value={{ id: buyerId }} options={buyers} onChange={(v) => setBuyerId(v.id ?? '')} />
+      <div className="gk-head">
+        <div className="gk-title">
+          <h2>Statement of Accounts</h2>
+          <p>A buyer's invoices and payments, with the running balance</p>
         </div>
-        <div className="field ttd-field">
-          <label htmlFor="st-from">From</label>
-          <input id="st-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </div>
-        <div className="field ttd-field">
-          <label htmlFor="st-to">To</label>
-          <input id="st-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </div>
-        <div className="soa-actions">
+        <div className="gk-controls soa-actions">
+          {/* Filter: Buyer, From and To (open to begin with) */}
+          <button
+            type="button"
+            className={`gk-filter${buyerId || from ? ' on' : ''}`}
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            aria-controls="soa-filter-panel"
+          >
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2 3h12l-4.5 5.5V13L6.5 11.5V8.5L2 3Z" />
+            </svg>
+            Filter
+          </button>
           <button className="btn ghost sm" type="button" disabled={!st || !buyer} onClick={() => st && buyer && statementCsv(buyer.name, from, to, st)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" className="soa-ico"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12l6 6M15 12l-6 6" /></svg>
             Excel
@@ -616,6 +633,23 @@ function StatementView({ data }: { data: Loaded }) {
           </button>
         </div>
       </div>
+      <div id="soa-filter-panel" className="gk-panel soa-panel" hidden={!filtersOpen}>
+        <div className="soa-filters-even">
+          <div className="field ttd-field soa-buyer">
+            <label htmlFor="st-buyer">Buyer</label>
+            <FieldInput id="st-buyer" fieldKey="Buyer" col={BUYER_COL} value={{ id: buyerId }} options={buyers} onChange={(v) => setBuyerId(v.id ?? '')} inline />
+          </div>
+          <div className="field ttd-field">
+            <label htmlFor="st-from">From</label>
+            <input id="st-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div className="field ttd-field">
+            <label htmlFor="st-to">To</label>
+            <input id="st-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+        </div>
+      </div>
+      <div className="tp-soa-body">
 
       {!st || !buyer ? (
         <div className="soa-empty">
@@ -624,24 +658,22 @@ function StatementView({ data }: { data: Loaded }) {
         </div>
       ) : (
         <article className="soa">
-          <header className="soa-head">
-            <div>
-              <p className="soa-org">Kaarthika Transport</p>
-              <h2 className="soa-title">Statement of Accounts</h2>
-            </div>
-            <dl className="soa-meta">
-              <div><dt>Buyer</dt><dd className="soa-buyername">{buyer.name}</dd></div>
-              <div><dt>Period</dt><dd>{period(from, to)}</dd></div>
-              <div><dt>Generated</dt><dd>{dmy(today())}</dd></div>
-            </dl>
-          </header>
-
           <section className="soa-summary" aria-label="Summary">
             <div className="soa-stat"><span>Opening balance</span><strong>{drcr(st.opening)}</strong></div>
             <div className="soa-stat"><span>Invoiced</span><strong>{inr(st.debit)}</strong></div>
             <div className="soa-stat"><span>Received</span><strong className="soa-good">{inr(st.credit)}</strong></div>
             <div className="soa-stat soa-stat-key"><span>Closing balance</span><strong>{drcr(st.closing)}</strong></div>
           </section>
+
+          {/* below the closing balance: the statement's title, buyer, period and date */}
+          <header className="soa-head">
+            <h2 className="soa-title">Statement of Accounts</h2>
+            <dl className="soa-meta">
+              <div><dt>Buyer</dt><dd className="soa-buyername">{buyer.name}</dd></div>
+              <div><dt>Period</dt><dd>{period(from, to)}</dd></div>
+              <div><dt>Generated</dt><dd>{dmy(today())}</dd></div>
+            </dl>
+          </header>
 
           <div className="soa-tablewrap">
             <table className="soa-table">
@@ -733,6 +765,7 @@ function StatementView({ data }: { data: Loaded }) {
           </div>
         </>
       )}
+      </div>
     </>
   )
 }

@@ -211,7 +211,6 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
   const [done, setDone] = useState<string | null>(null)
 
   const [query, setQuery] = useState('')
-  const uploadedCount = list.filter((i) => i.uploaded).length
   const term = query.trim().toLowerCase()
   const rows = (showUploaded ? list.filter((i) => i.uploaded) : list.filter((i) => !i.uploaded)).filter(
     (i) => !term || [i.name, ...Object.values(i.f)].some((v) => String(v ?? '').toLowerCase().includes(term)),
@@ -274,8 +273,8 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
         variant="sub"
         label="Freight invoice status"
         tabs={[
-          { key: 'pending', label: 'Pending', count: list.length - uploadedCount },
-          { key: 'uploaded', label: 'Uploaded', count: uploadedCount },
+          { key: 'pending', label: 'Pending' },
+          { key: 'uploaded', label: 'Uploaded' },
         ]}
         active={showUploaded ? 'uploaded' : 'pending'}
         onChange={(k) => { setShowUploaded(k === 'uploaded'); setPicked(new Set()) }}
@@ -294,9 +293,12 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
         onQuery={setQuery}
         searchPlaceholder="Search item, date, from, to, count or vehicle"
       >
-        <button className="btn primary" type="button" disabled={!inv} onClick={() => { setError(null); setDialog(true) }}>
-          Freight Invoice
-        </button>
+        {/* only pending invoices get a freight invoice; uploaded ones already have theirs */}
+        {!showUploaded && (
+          <button className="btn primary" type="button" disabled={!inv} onClick={() => { setError(null); setDialog(true) }}>
+            Freight Invoice
+          </button>
+        )}
       </GridToolbar>
 
       <div className="bgroup board-flat ttd-board">
@@ -304,9 +306,9 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
         <table className="fi-table">
           <thead>
             <tr>
-              <th>
+              {!showUploaded && <th>
                 <input type="checkbox" aria-label="Select all invoices" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((i) => i.id)))} />
-              </th>
+              </th>}
               <th>Item Name</th>
               <th>Date</th>
               <th>From</th>
@@ -323,13 +325,13 @@ export function FreightInvoiceView({ data, reload }: { data: BoardData; reload: 
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="bgroup-empty muted" colSpan={13}>{term ? 'No invoice matches that search.' : showUploaded ? 'No uploaded invoices yet.' : 'No pending invoices.'}</td></tr>
+              <tr><td className="bgroup-empty muted" colSpan={showUploaded ? 12 : 13}>{term ? 'No invoice matches that search.' : showUploaded ? 'No uploaded invoices yet.' : 'No pending invoices.'}</td></tr>
             ) : (
               paging.visible.map((i) => (
-                <tr key={i.id} className={picked.has(i.id) ? 'clickable on' : 'clickable'} onClick={() => toggle(i.id)}>
-                  <td>
+                <tr key={i.id} className={showUploaded ? undefined : picked.has(i.id) ? 'clickable on' : 'clickable'} onClick={showUploaded ? undefined : () => toggle(i.id)}>
+                  {!showUploaded && <td>
                     <input type="checkbox" aria-label={`Select ${i.name}`} checked={picked.has(i.id)} onChange={() => toggle(i.id)} onClick={(e) => e.stopPropagation()} />
-                  </td>
+                  </td>}
                   <td><strong>{i.name}</strong></td>
                   <td>{i.f.date || '-'}</td>
                   <td>{first(i.f.from) || '-'}</td>

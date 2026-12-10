@@ -11,8 +11,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { Drawer } from '../components/Drawer'
-import { MondayBoardPage, type BoardData, type Column } from '../components/MondayBoard'
-import { BOARD_IDS, createItem, uploadFile, type Loaded } from '../lib/boards'
+import { MondayBoardPage, type BoardData, type Column, type Item } from '../components/MondayBoard'
+import { BOARD_IDS, MODIFIED_BY, MODIFIED_COLUMN, createItem, updateItem, uploadFile, withCreators, type Loaded } from '../lib/boards'
 
 /* ---- the creation form, as on monday ---- */
 
@@ -109,7 +109,8 @@ function findColumn(columns: Column[], titles: string[], prefer: string[] = []):
 /** Next serial number: one more than the highest number already used on the
  *  board (in the Serial No column or the item name). */
 function nextSerial(data: BoardData, serialCol: Column | undefined): string {
-  let max = 0
+  // a deleted row that was linked keeps its number
+  let max = (data as Partial<Loaded>).usedNumber ?? 0
   for (const it of data.items) {
     for (const t of [serialCol ? it.values[serialCol.id]?.text : '', it.name]) {
       const n = parseInt((t ?? '').replace(/[^\d]/g, ''), 10)
@@ -120,6 +121,50 @@ function nextSerial(data: BoardData, serialCol: Column | undefined): string {
 }
 
 /* ---- screen ---- */
+
+
+const isPersonCol = (c: Column) => c.type === 'people' && c.title.toLowerCase().trim() === 'person'
+
+/** The Filter entries beside Type: Person, Modified By, the Created Date range, From, To, Counts, Vehicle Type. */
+function ttdFilters(data: BoardData) {
+  const cols = data.columns
+  const text = (col: Column | undefined) => (it: Item) => (col ? it.values[col.id]?.text ?? '' : '')
+  const person = cols.find(isPersonCol)
+  const created = findColumn(cols, ['Created Date'], ['date'])
+  const from = findColumn(cols, ['From'])
+  const to = findColumn(cols, ['To'])
+  const counts = findColumn(cols, ['Counts'])
+  // Vehicle Type: the trip's own column if it has one, otherwise its transporter's
+  const vehicleCol = cols.find((c) => norm(c.title) === 'vehicletype')
+  const transports = findColumn(cols, ['Transports'], ['board_relation'])
+  const loaded = data as Partial<Loaded>
+  const vehicle = (it: Item): string => {
+    const own = vehicleCol ? it.values[vehicleCol.id]?.text ?? '' : ''
+    if (own || !transports || !loaded.rows || !loaded.boards) return own
+    const out: string[] = []
+    for (const id of it.values[transports.id]?.ids ?? []) {
+      for (const bid of transports.boardIds ?? []) {
+        const row = loaded.rows.get(`${bid}:${id}`)
+        const vt = loaded.boards.get(bid)?.columns.find((c) => norm(c.title) === 'vehicletype')
+        const t = row && vt ? row.item.values[vt.id]?.text : ''
+        if (t) out.push(t)
+      }
+    }
+    return [...new Set(out)].join(', ')
+  }
+  const list: { name: string; label: string; kind?: 'list' | 'from' | 'to'; get: (it: Item) => string }[] = []
+  if (person) list.push({ name: 'x-person', label: 'Person', get: text(person) })
+  list.push({ name: 'x-modified', label: 'Modified By', get: (it) => it.values[MODIFIED_BY]?.text ?? '' })
+  if (created) {
+    list.push({ name: 'x-from-date', label: 'From date', kind: 'from', get: text(created) })
+    list.push({ name: 'x-to-date', label: 'To date', kind: 'to', get: text(created) })
+  }
+  if (from) list.push({ name: 'x-from', label: 'From', get: text(from) })
+  if (to) list.push({ name: 'x-to', label: 'To', get: text(to) })
+  if (counts) list.push({ name: 'x-counts', label: 'Counts', get: text(counts) })
+  if (vehicleCol || transports) list.push({ name: 'x-vehicle', label: 'Vehicle Type', get: vehicle })
+  return list
+}
 
 export default function TransporterTypeDetails() {
   const { can } = useAuth()
@@ -133,12 +178,20 @@ export default function TransporterTypeDetails() {
       arrange={(cols) => {
         // no Item column (it repeats Serial No); Serial No first, then Person, then the rest
         const isSerial = (c: Column) => ['serialno', 'serialnumber'].includes(c.title.toLowerCase().replace(/[^a-z0-9]/g, ''))
-        const isPerson = (c: Column) => c.type === 'people' && c.title.toLowerCase().trim() === 'person'
+        const isPerson = isPersonCol
         // KT Invoice No is not shown (the invoice's own KT INV. NO. is on Transport Invoice)
         const isKt = (c: Column) => ['ktinvoiceno', 'ktinvno'].includes(c.title.toLowerCase().replace(/[^a-z0-9]/g, ''))
         const rest = cols.filter((c) => c.type !== 'name' && !isSerial(c) && !isPerson(c) && !isKt(c))
-        return [...cols.filter(isSerial), ...cols.filter(isPerson), ...rest]
+        // Modified By sits right after Person
+        return [...cols.filter(isSerial), ...cols.filter(isPerson), MODIFIED_COLUMN, ...rest]
       }}
+      enrich={withCreators}
+      extraFilters={ttdFilters}
+      editForm={
+        can('order.manage')
+          ? (item, data, close, saved) => <CreationForm data={data} item={item} onClose={close} onSaved={saved} />
+          : undefined
+      }
       action={(data, reload) => (
         <>
           {can('order.manage') && (
@@ -166,7 +219,31 @@ export default function TransporterTypeDetails() {
 
 interface Value { text?: string; time?: string; checked?: boolean; id?: string }
 
-function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: () => void; onSaved: () => void }) {
+/** A saved row's values as the form's fields (for Edit). */
+function valuesOf(item: Item, columns: Column[]): Record<string, Value> {
+  const out: Record<string, Value> = { Name: { text: item.name } }
+  for (const s of SECTIONS) {
+    for (const f of s.fields) {
+      if (f.key === 'Name') continue
+      const col = findColumn(columns, f.titles, f.prefer)
+      const cell = col ? item.values[col.id] : undefined
+      if (!col || !cell) continue
+      if (col.type === 'board_relation') {
+        if (cell.ids?.[0]) out[f.key] = { id: cell.ids[0] }
+      } else if (col.type === 'date') {
+        const [d = '', t = ''] = cell.text.split(' ')
+        if (d) out[f.key] = { text: d, ...(t ? { time: t.slice(0, 5) } : {}) }
+      } else if (col.type === 'checkbox') {
+        out[f.key] = { checked: !!cell.text && cell.text !== 'false' }
+      } else if (cell.text) {
+        out[f.key] = { text: cell.text }
+      }
+    }
+  }
+  return out
+}
+
+function CreationForm({ data, item, onClose, onSaved }: { data: BoardData; item?: Item; onClose: () => void; onSaved: () => void }) {
   const { columns, linked } = data
   const serialCol = useMemo(() => findColumn(columns, SERIAL_TITLES, ['text']), [columns])
   const sections = useMemo(
@@ -174,7 +251,7 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
     [columns],
   )
   const blank = (): Record<string, Value> => ({ Name: { text: nextSerial(data, serialCol) } })
-  const [values, setValues] = useState<Record<string, Value>>(blank)
+  const [values, setValues] = useState<Record<string, Value>>(() => (item ? valuesOf(item, columns) : blank()))
   const [files, setFiles] = useState<File[]>([])
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTIONS.map((s) => [s.title, !!s.startOpen])))
   const [busy, setBusy] = useState<string | null>(null)
@@ -259,10 +336,12 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
       return
     }
     const cv: Record<string, unknown> = {}
+    const formCols: string[] = []
     for (const s of sections) {
       if (s.agreedOnly && !agreed) continue
       for (const f of s.fields) {
         if (!f.col || f.col.type === 'name' || f.col.type === 'file') continue
+        formCols.push(f.col.id)
         const v = columnValue(f.col, valueOf(f.key))
         if (v !== undefined) cv[f.col.id] = v
       }
@@ -273,15 +352,23 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
     const scCol = columns.find((c) => c.type === 'board_relation' && norm(c.title) === 'salesconfirmation')
     const dnbPick = dnbCol && values[DB_KEY]?.id ? (linked[dnbCol.id] ?? []).find((l) => l.id === values[DB_KEY]?.id) : undefined
     const scIds = dnbPick?.values['Sales Confirmation']?.ids ?? []
-    if (scCol && scIds.length && !cv[scCol.id]) cv[scCol.id] = { item_ids: scIds }
+    if (scCol && scIds.length && !cv[scCol.id]) {
+      cv[scCol.id] = { item_ids: scIds }
+      formCols.push(scCol.id)
+    }
     // monday's rows carry the item number in Serial No as well
     if (serialCol && !cv[serialCol.id]) cv[serialCol.id] = name
 
     setError(null)
-    setBusy('Creating the item…')
+    setBusy(item ? 'Saving…' : 'Creating the item…')
     let itemId: string
     try {
-      itemId = (await createItem(BOARD_IDS.ttd, name, cv, data as Loaded)).id
+      if (item) {
+        await updateItem(BOARD_IDS.ttd, item.id, name, cv, formCols, data as Loaded)
+        itemId = item.id
+      } else {
+        itemId = (await createItem(BOARD_IDS.ttd, name, cv, data as Loaded)).id
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save')
       setBusy(null)
@@ -300,7 +387,7 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
       }
       if (failed.length) {
         setBusy(null)
-        setError(`The item was created, but these files could not be attached: ${failed.join(', ')}. Add them again later, or close this form.`)
+        setError(`The item was ${item ? 'saved' : 'created'}, but these files could not be attached: ${failed.join(', ')}. Add them again later, or close this form.`)
         return
       }
     }
@@ -311,7 +398,7 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
 
   return (
     <div className="ttd-modal">
-      <Drawer title="New Transporter Type Details" onClose={onClose}>
+      <Drawer title={item ? `Edit Transporter Type Details · ${item.name}` : 'New Transporter Type Details'} onClose={onClose}>
         {error && <div className="alert"><span>{error}</span></div>}
 
         {sections.map((s) => {
@@ -382,9 +469,13 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
 
         <div className="drawer-actions">
           <button className="btn primary" type="button" onClick={() => void save()} disabled={!!busy}>
-            {busy ?? '✓ Create Item'}
+            {busy ?? (item ? '✓ Save Changes' : '✓ Create Item')}
           </button>
-          <button className="btn ghost" type="button" onClick={clearForm} disabled={!!busy}>Clear Form</button>
+          {item ? (
+            <button className="btn ghost" type="button" onClick={onClose} disabled={!!busy}>Cancel</button>
+          ) : (
+            <button className="btn ghost" type="button" onClick={clearForm} disabled={!!busy}>Clear Form</button>
+          )}
         </div>
       </Drawer>
     </div>

@@ -12,9 +12,9 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { Drawer } from '../components/Drawer'
-import { MondayBoardPage, type BoardData } from '../components/MondayBoard'
-import { BOARD_IDS, createInvoiceTask, createItem, type Loaded } from '../lib/boards'
-import { FieldInput, columnValue, findColumn, norm, type Value } from '../components/mondayForm'
+import { MondayBoardPage, type BoardData, type Column, type Item } from '../components/MondayBoard'
+import { BOARD_IDS, MODIFIED_BY, MODIFIED_COLUMN, createInvoiceTask, createItem, updateItem, withCreators, type Loaded } from '../lib/boards'
+import { FieldInput, cellToValue, columnValue, findColumn, norm, type Value } from '../components/mondayForm'
 import { FreightInvoiceView } from '../components/FreightInvoice'
 import { buyerOfOrder, withPaymentColumns } from '../lib/transportPayments'
 import { TransportPaymentsView } from './TransportPayments'
@@ -65,7 +65,8 @@ const KT_TITLES = ['KT INV. NO.', 'KT INV NO', 'KT Invoice No']
  *  KT INV. NO. column or the invoice names, e.g. "TI - 020"), as "TI - 021". */
 function nextKt(data: BoardData): string {
   const kt = findColumn(data.columns, KT_TITLES, ['text', 'numbers'])
-  let max = 0
+  // a deleted invoice that was linked keeps its number
+  let max = (data as Partial<Loaded>).usedNumber ?? 0
   for (const it of data.items) {
     for (const t of [kt ? it.values[kt.id]?.text : '', it.name]) {
       const m = /(\d+)\s*$/.exec((t ?? '').trim())
@@ -77,6 +78,29 @@ function nextKt(data: BoardData): string {
 }
 
 /* ---- screen ---- */
+
+const isPersonCol = (c: Column) => c.type === 'people' && norm(c.title) === 'person'
+
+/** The Filter entries beside Type and Payment Status: Person, Modified By, the
+ *  Created Date range, From and To. */
+function tiFilters(data: BoardData) {
+  const cols = data.columns
+  const text = (col: Column | undefined) => (it: Item) => (col ? it.values[col.id]?.text ?? '' : '')
+  const person = cols.find(isPersonCol)
+  const created = findColumn(cols, ['Date', 'Created Date'], ['date'])
+  const from = findColumn(cols, ['From']) ?? findColumn(cols, ['From Alt.', 'From Alt'])
+  const to = findColumn(cols, ['To']) ?? findColumn(cols, ['Buyer/To', 'Buyer/ To', 'Buyer To'])
+  const list: { name: string; label: string; kind?: 'list' | 'from' | 'to'; get: (it: Item) => string }[] = []
+  if (person) list.push({ name: 'x-person', label: 'Person', get: text(person) })
+  list.push({ name: 'x-modified', label: 'Modified By', get: (it) => it.values[MODIFIED_BY]?.text ?? '' })
+  if (created) {
+    list.push({ name: 'x-from-date', label: 'From date', kind: 'from', get: text(created) })
+    list.push({ name: 'x-to-date', label: 'To date', kind: 'to', get: text(created) })
+  }
+  if (from) list.push({ name: 'x-from', label: 'From', get: text(from) })
+  if (to) list.push({ name: 'x-to', label: 'To', get: text(to) })
+  return list
+}
 
 export default function TransportInvoices() {
   const { can } = useAuth()
@@ -90,9 +114,23 @@ export default function TransportInvoices() {
       headers={{ Item: 'KT INV. NO.', Date: 'Created Date' }}
       // the board's own KT INV. NO. column repeats the first column, so the table hides it
       // (it is still saved and the Freight Invoice PDF still reads it)
-      arrange={(cols) => cols.filter((c) => c.type === 'name' || !KT_TITLES.map(norm).includes(norm(c.title)))}
-      // Amount Paid, Balance Pending and Payment Status, from Transport Payments
-      enrich={withPaymentColumns}
+      // Modified By sits right after Person
+      arrange={(cols) => {
+        const shown = cols.filter((c) => c.type === 'name' || !KT_TITLES.map(norm).includes(norm(c.title)))
+        const at = shown.findIndex(isPersonCol)
+        return at < 0 ? [...shown, MODIFIED_COLUMN] : [...shown.slice(0, at + 1), MODIFIED_COLUMN, ...shown.slice(at + 1)]
+      }}
+      // Amount Paid, Balance Pending and Payment Status, from Transport Payments; Person from who created the row
+      enrich={async (d) => withCreators(await withPaymentColumns(d))}
+      extraFilters={tiFilters}
+      // each row's Actions: Edit (this form, filled in) and Delete
+      editForm={
+        can('order.manage')
+          ? (item, data, close, saved) => <CreationForm data={data} item={item} onClose={close} onSaved={saved} />
+          : undefined
+      }
+      // Filter: Type and Payment Status (not Mode of Payment or Whatsapp Message)
+      filterable={(c) => !['modeofpayment', 'whatsappmessage'].includes(norm(c.title))}
       tabs={[
         { label: 'Freight Invoice', render: (data, reload) => <FreightInvoiceView data={data} reload={reload} /> },
         // payments against these invoices; saving one refreshes the main table's paid columns
@@ -123,11 +161,11 @@ export default function TransportInvoices() {
 
 /* ---- the pop-up ---- */
 
-function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: () => void; onSaved: () => void }) {
+function CreationForm({ data, item, onClose, onSaved }: { data: BoardData; item?: Item; onClose: () => void; onSaved: () => void }) {
   return (
     <div className="ttd-modal">
-      <Drawer title="New Transport Invoice" onClose={onClose}>
-        <FormBody data={data} onSaved={onSaved} />
+      <Drawer title={item ? `Edit Transport Invoice · ${item.name}` : 'New Transport Invoice'} onClose={onClose}>
+        <FormBody data={data} item={item} onSaved={onSaved} onCancel={onClose} />
       </Drawer>
     </div>
   )
@@ -135,7 +173,7 @@ function CreationForm({ data, onClose, onSaved }: { data: BoardData; onClose: ()
 
 /* ---- the form itself ---- */
 
-function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, note?: string) => void }) {
+function FormBody({ data, item, onSaved, onCancel }: { data: BoardData; item?: Item; onSaved: (name: string, note?: string) => void; onCancel?: () => void }) {
   const { columns, linked } = data
   const sections = useMemo(
     () => SECTIONS.map((s) => ({ ...s, fields: s.fields.map((f) => ({ ...f, col: findColumn(columns, f.titles, f.prefer) })) })),
@@ -143,7 +181,25 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
   )
   const kt = useMemo(() => nextKt(data), [data])
   const ktCol = useMemo(() => findColumn(columns, KT_TITLES, ['text', 'numbers']), [columns])
-  const [values, setValues] = useState<Record<string, Value>>(() => ({ Name: { text: kt } }))
+  const [values, setValues] = useState<Record<string, Value>>(() => {
+    if (!item) return { Name: { text: kt } }
+    // Edit: the row's saved values (the calculated fields are worked out again)
+    const out: Record<string, Value> = { Name: { text: item.name } }
+    for (const s of sections) {
+      for (const f of s.fields) {
+        if (f.key === 'Name' || f.calc || !f.col) continue
+        const v = cellToValue(f.col, item.values[f.col.id])
+        if (v) out[f.key] = v
+      }
+    }
+    // the trip: the invoice's "link to Transporter Type Details" when the trip field is empty
+    if (!out[TRIP_KEY]) {
+      const back = columns.find((c) => c.type === 'board_relation' && norm(c.title) === 'linktotransportertypedetails')
+      const id = back ? item.values[back.id]?.ids?.[0] : undefined
+      if (id) out[TRIP_KEY] = { id }
+    }
+    return out
+  })
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTIONS.map((s) => [s.title, !!s.startOpen])))
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -179,9 +235,11 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
       return
     }
     const cv: Record<string, unknown> = {}
+    const formCols: string[] = []
     for (const s of sections) {
       for (const f of s.fields) {
         if (!f.col || f.col.type === 'name' || f.col.type === 'formula') continue
+        formCols.push(f.col.id)
         // a calculated field stored as a plain number on monday: send the worked-out value
         const v = f.calc ? columnValue(f.col, { text: calcText(f.calc) }) : columnValue(f.col, values[f.key])
         if (v !== undefined) cv[f.col.id] = v
@@ -194,14 +252,20 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
     // gets this invoice too (and its Transport Invoice checkbox ticks on monday)
     const tripId = values[TRIP_KEY]?.id
     const backLink = columns.find((c) => c.type === 'board_relation' && norm(c.title) === 'linktotransportertypedetails')
-    if (tripId && backLink) cv[backLink.id] = { item_ids: [tripId] }
+    if (tripId && backLink) {
+      cv[backLink.id] = { item_ids: [tripId] }
+      formCols.push(backLink.id)
+    }
     // the invoice's Sales Confirmation is its trip's (which is the trip's
     // dispatch's), so Driver Contact Phone, Vehicle Number and Transporter
     // Name read the app's own Sales Confirmation
     const scCol = columns.find((c) => c.type === 'board_relation' && norm(c.title) === 'salesconfirmation')
     const tripScIds = trip?.values['Sales Confirmation']?.ids ?? []
-    if (scCol && tripScIds.length && !cv[scCol.id]) cv[scCol.id] = { item_ids: tripScIds }
-    setBusy('Submitting…')
+    if (scCol && tripScIds.length && !cv[scCol.id]) {
+      cv[scCol.id] = { item_ids: tripScIds }
+      formCols.push(scCol.id)
+    }
+    setBusy(item ? 'Saving…' : 'Submitting…')
     setError(null)
     try {
       // the invoice's buyer (Buyer/to) is its trip's Dispatch and Billing buyer, for
@@ -210,7 +274,16 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
       if (buyerCol && !cv[buyerCol.id]) {
         const orderRef = (trip?.values['Dispatch and Billing']?.ids ?? []).find((i) => i.startsWith('ord-'))
         const buyerId = await buyerOfOrder(orderRef).catch(() => null)
-        if (buyerId) cv[buyerCol.id] = { item_ids: [`by-${buyerId}`] }
+        if (buyerId) {
+          cv[buyerCol.id] = { item_ids: [`by-${buyerId}`] }
+          formCols.push(buyerCol.id)
+        }
+      }
+      if (item) {
+        // Edit: save the changes (Modified By becomes the signed-in person); no new freight task
+        await updateItem(BOARD_IDS.transport_invoice, item.id, name, cv, formCols, data as Loaded)
+        onSaved(name)
+        return
       }
       const { id } = await createItem(BOARD_IDS.transport_invoice, name, cv, data as Loaded)
       // monday's automation: the invoice's Transport Freight Invoice task, now a real task in Tasks
@@ -262,6 +335,10 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
                             readOnly={f.key === 'Name'}
                             options={f.col ? linked[f.col.id] ?? [] : []}
                             onChange={(nv) => set(f.key, nv)}
+                            // the trip: type into the field itself to search
+                            inline={f.key === TRIP_KEY}
+                            // Date and Lr. No./Date take a time too, as on monday
+                            withTime={f.key === 'Date' || f.key === 'Lr. No./Date'}
                           />
                         )}
                         <p className="field-hint">
@@ -278,8 +355,11 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
 
         <div className="drawer-actions">
           <button className="btn primary" type="button" onClick={() => void save()} disabled={!!busy}>
-            {busy ?? 'Submit'}
+            {busy ?? (item ? '✓ Save Changes' : 'Submit')}
           </button>
+          {item ? (
+            <button className="btn ghost" type="button" onClick={onCancel} disabled={!!busy}>Cancel</button>
+          ) : (
           <button
             className="btn ghost"
             type="button"
@@ -291,6 +371,7 @@ function FormBody({ data, onSaved }: { data: BoardData; onSaved: (name: string, 
           >
             Clear Form
           </button>
+          )}
         </div>
     </>
   )
