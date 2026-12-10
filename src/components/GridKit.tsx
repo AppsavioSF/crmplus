@@ -36,6 +36,7 @@ export function GridToolbar({
   values = {},
   onFilter,
   onClear,
+  quick = [],
   children,
 }: {
   title: string
@@ -51,12 +52,16 @@ export function GridToolbar({
   values?: Record<string, string>
   onFilter?: (name: string, value: string) => void
   onClear?: () => void
+  /** Names of filters shown beside the search box (e.g. "person"), instead of inside the Filter panel. */
+  quick?: readonly string[]
   /** The register's own button (New …), placed after Filter. */
   children?: ReactNode
 }) {
   const panelId = useId()
   const [open, setOpen] = useState(false)
-  const active = filters.filter((f) => (values[f.name] ?? '') !== '').length
+  const inline = filters.filter((f) => quick.includes(f.name))
+  const panelFilters = filters.filter((f) => !quick.includes(f.name))
+  const active = panelFilters.filter((f) => (values[f.name] ?? '') !== '').length
 
   // A filter that is set must stay visible, or it narrows the list invisibly.
   useEffect(() => {
@@ -82,7 +87,24 @@ export function GridToolbar({
             title={placeholder}
             aria-label={`Search ${plural}`}
           />
-          {filters.length > 0 && (
+          {inline.map((f) => (
+            <select
+              key={f.name}
+              className={`gk-quick${(values[f.name] ?? '') !== '' ? ' on' : ''}`}
+              value={values[f.name] ?? ''}
+              onChange={(e) => onFilter?.(f.name, e.target.value)}
+              aria-label={f.label}
+              title={f.label}
+            >
+              <option value="">{f.allLabel ?? f.label}</option>
+              {f.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ))}
+          {panelFilters.length > 0 && (
             <button
               type="button"
               className={`gk-filter${active > 0 ? ' on' : ''}`}
@@ -101,10 +123,10 @@ export function GridToolbar({
         </div>
       </div>
 
-      {filters.length > 0 && (
+      {panelFilters.length > 0 && (
         <div id={panelId} className="gk-panel" hidden={!open}>
           <div className="gk-panel-grid">
-            {filters.map((f) => (
+            {panelFilters.map((f) => (
               <label key={f.name} className="gk-filter-field">
                 <span>{f.label}</span>
                 {f.kind === 'date' ? (

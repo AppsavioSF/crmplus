@@ -432,7 +432,7 @@ export function ScFormModal({
             <Field id="sc-status" label="Status" required>
               <input id="sc-status" readOnly value={stage} title="Change the status from the row's Actions menu." />
             </Field>
-            <Field id="sc-link" label="Link to Deals">
+            <Field id="sc-link" label="Link to Deals" hint={!updating && dealOptions.length === 0 ? 'No approved deal is waiting: every approved deal already has a confirmation.' : undefined}>
               {updating ? (
                 <input id="sc-link" readOnly value={current?.deal_id ? dealNos.get(current.deal_id) ?? '' : ''} placeholder="Not linked" />
               ) : (
@@ -563,6 +563,9 @@ export function ScFormModal({
                 </FullWidth>
               </FormSection>
 
+              {current && !readOnly && !complete && canManage && !cancelled && (
+                <p className="muted small">Send to supplier and Send to buyer appear once the confirmation status is Confirmed.</p>
+              )}
               {current && !readOnly && complete && canManage && !cancelled && sendNames && (
                 <SendPanel sc={current} names={sendNames} supplier={savedSupplier ?? null} buyer={savedBuyer ?? null} onSent={(text) => onChanged?.(text, current.id)} />
               )}

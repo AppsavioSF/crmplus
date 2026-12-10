@@ -9,6 +9,8 @@ import { managesTaskType } from '../../lib/taskAccess'
 import { Modal } from '../../components/Modal'
 import { Field } from '../../components/PartyForms'
 import { ProofUpload } from '../../components/ProofUpload'
+import { CheckInButtons } from '../../components/GeoCapture'
+import { formatDateTime } from '../../lib/format'
 import { pushToast } from '../../components/Toast'
 import { errMessage } from '../../lib/party'
 import { todayIST } from '../../lib/tasks'
@@ -78,6 +80,27 @@ export function ChequeForm({
     if (key === 'buyer_id' || key === 'order_id') touchedParty.current = true
     setForm((prev) => ({ ...prev, [key]: value }))
   }
+
+  // GPS Check-In (monday's form has it): the check-in is recorded on the cheque's task.
+  const [gps, setGps] = useState<{ inAt: string | null; outAt: string | null; open: boolean } | null>(null)
+  const [gpsTick, setGpsTick] = useState(0)
+  useEffect(() => {
+    if (!cheque?.task_id) return
+    let live = true
+    void supabase
+      .from('tasks')
+      .select('check_in_at,check_out_at,status')
+      .eq('id', cheque.task_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!live || !data) return
+        const t = data as { check_in_at: string | null; check_out_at: string | null; status: string }
+        setGps({ inAt: t.check_in_at, outAt: t.check_out_at, open: t.status !== 'done' && t.status !== 'cancelled' })
+      })
+    return () => {
+      live = false
+    }
+  }, [cheque?.task_id, gpsTick])
 
   // monday's Name and Accounts live on the cheque's task: load them when a cheque is edited.
   const [loadedBuyer, setLoadedBuyer] = useState<string | null>(null)
@@ -376,6 +399,24 @@ export function ChequeForm({
         <textarea id="chq-notes" rows={3} value={form.notes} onChange={(e) => set('notes', e.target.value)} />
       </Field>
       {missing.length > 0 && <p className="field-hint">Still needed: {missing.join(', ')}.</p>}
+      {cheque?.task_id && (
+        <div className="td-followup">
+          <h3>GPS Check-In</h3>
+          <p>{gps?.inAt ? `Checked in ${formatDateTime(gps.inAt)}${gps.outAt ? `, checked out ${formatDateTime(gps.outAt)}` : ''}.` : 'Not checked in yet. Check in from the place where the cheque is collected.'}</p>
+          <div className="td-row">
+            <CheckInButtons
+              taskId={cheque.task_id}
+              checkedIn={Boolean(gps?.inAt)}
+              checkedOut={Boolean(gps?.outAt)}
+              disabled={!gps?.open}
+              onDone={() => {
+                setGpsTick((n) => n + 1)
+                onSaved()
+              }}
+            />
+          </div>
+        </div>
+      )}
       {cheque?.task_id && (
         <div className="td-followup">
           <h3>Photo of the cheque</h3>

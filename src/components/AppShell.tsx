@@ -7,6 +7,7 @@
  *  see what they can work on. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { DASHBOARDS, type DashboardPath } from '../lib/dashboardAccess'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import NotificationBell from './NotificationBell'
@@ -69,6 +70,7 @@ const I = {
 }
 
 const ORDER = ['order.read', 'order.manage']
+const dash = (path: DashboardPath) => ({ anyOf: [...DASHBOARDS[path].anyOf], roles: [...DASHBOARDS[path].roles] })
 /** One sign per master data register, so the seven links are told apart at a glance. */
 const REGISTER_ICON: Record<string, string> = {
   'business-units': I.building,
@@ -122,7 +124,7 @@ const NAV: NavSection[] = [
       { to: '/tasks?view=commission', label: 'Commission Invoice Delivery', icon: I.bill, anyOf: TASK },
       { to: '/tasks?view=payments', label: 'Payment Collection', icon: I.cash, anyOf: TASK },
       { to: '/tasks?view=cheques', label: 'Cheque Collection', icon: I.cheque, anyOf: TASK },
-      { to: '/collection-dashboard', label: 'Collection', icon: I.cash, anyOf: ORDER, roles: ['manager', 'billing', 'readonly'] },
+      { to: '/collection-dashboard', label: 'Collection', icon: I.cash, ...dash('/collection-dashboard') },
     ],
   },
   {
@@ -130,8 +132,8 @@ const NAV: NavSection[] = [
     heading: 'Reports',
     startClosed: true,
     items: [
-      { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, anyOf: ['lead.manage', 'lead.qualify', 'deal.read', ...ORDER], roles: ['manager', 'sales', 'readonly'] },
-      { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, anyOf: ORDER, roles: ['manager', 'dispatch', 'billing', 'readonly'] },
+      { to: '/sales-dashboard', label: 'Sales follow-up', icon: I.chart, ...dash('/sales-dashboard') },
+      { to: '/billing-dashboard', label: 'Billing & dispatch', icon: I.bill, ...dash('/billing-dashboard') },
       { to: '/staff-performance', label: 'Staff performance', icon: I.chart, permission: 'report.view' },
     ],
   },

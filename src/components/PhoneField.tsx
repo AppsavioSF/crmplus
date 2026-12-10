@@ -1,7 +1,7 @@
 /** A phone input with its country code beside it (default +91), the way
  *  monday's Phone column is entered. The value is one text, "+91 9876543210". */
 
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { COUNTRY_CODES, joinPhone, phoneProblem, splitPhone } from '../lib/phone'
 import { FieldErrorsContext } from './fieldErrors'
 
@@ -29,7 +29,10 @@ export function PhoneField({
   /** Replaces the default format rule (the Business Units phones take 6 to 12 digits abroad). */
   validate?: (value: string) => string | null
 }) {
-  const parts = splitPhone(value)
+  // The stored value is empty until digits are typed, so a code chosen first would be lost: it is kept here meanwhile.
+  const [pickedCode, setPickedCode] = useState<string | null>(null)
+  const split = splitPhone(value)
+  const parts = split.number || !pickedCode ? split : { code: pickedCode, number: '' }
   const fromForm = useContext(FieldErrorsContext)
   const problem = error ?? fromForm?.[id] ?? (indianOnly && parts.code !== '+91' ? 'Only Indian (+91) numbers are accepted here.' : validate(value))
   return (
@@ -47,7 +50,10 @@ export function PhoneField({
         <select
           aria-label={`${label} country code`}
           value={parts.code}
-          onChange={(e) => onChange(joinPhone({ ...parts, code: e.target.value }))}
+          onChange={(e) => {
+            setPickedCode(e.target.value)
+            onChange(joinPhone({ ...parts, code: e.target.value }))
+          }}
           style={{ width: 88, flex: '0 0 auto' }}
         >
           {COUNTRY_CODES.map((c) => (

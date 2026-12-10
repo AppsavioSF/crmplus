@@ -896,6 +896,17 @@ export function PartyProfileSections({
           <input id={`${p}-c2email`} type="email" value={form.contact_2_email} placeholder="Enter Contact Person 2 Email" onChange={(e) => set('contact_2_email', e.target.value)} />
         </Field>
       </FormSection>
+      <FormSection title="Dispatch Information" count={3}>
+        <Field id={`${p}-c3name`} label="Contact Person 3">
+          <input id={`${p}-c3name`} value={form.contact_3_name} placeholder="Enter Contact Person 3" onChange={(e) => set('contact_3_name', e.target.value)} />
+        </Field>
+        <Field id={`${p}-c3mobile`} label="Contact Person 3 Phone" hint={mobileHint(form.contact_3_mobile)}>
+          <input id={`${p}-c3mobile`} inputMode="numeric" maxLength={10} className="mono" value={form.contact_3_mobile} placeholder="Enter Contact Person 3 Phone" onChange={digits('contact_3_mobile')} />
+        </Field>
+        <Field id={`${p}-c3email`} label="Contact Person 3 Email" hint={emailHint(form.contact_3_email)}>
+          <input id={`${p}-c3email`} type="email" value={form.contact_3_email} placeholder="Enter Contact Person 3 Email" onChange={(e) => set('contact_3_email', e.target.value)} />
+        </Field>
+      </FormSection>
 
       <FormSection title="Product Configuration" count={3}>
         {linksNote && (

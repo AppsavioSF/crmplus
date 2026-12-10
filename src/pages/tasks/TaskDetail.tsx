@@ -568,9 +568,11 @@ export function TaskDetail({
           {/* ---------------- Proof & GPS ---------------- */}
           {activeTab === 'proof' && (
             <>
-              {type?.requires_proof && proofCount === 0 && (
+              {(type?.requires_proof || task.task_type === 'payment_collection') && proofCount === 0 && (
                 <p className="td-hint" role="status">
-                  Proof is required: upload a photo before this task can be completed.
+                  {task.task_type === 'payment_collection'
+                    ? 'Proof is required: upload a proof, or collect the full amount, before this task can be completed.'
+                    : 'Proof is required: upload a photo before this task can be completed.'}
                 </p>
               )}
               {type?.requires_gps && task.lat == null && open && (
