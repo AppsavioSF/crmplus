@@ -773,12 +773,31 @@ async function keepLinkedNumbers(boardId: string, itemIds: string[]): Promise<vo
   }
 }
 
+/** A Transporter Type Details / Transport Invoice row that is linked to another board
+ *  cannot be deleted: throws, naming the row and its links, before anything is deleted. */
+async function refuseLinked(boardId: string, itemIds: string[]): Promise<void> {
+  if (!TRACKED(boardId)) return
+  const board = await readBoard(boardId)
+  if (!board) return
+  const rel = board.columns.filter((c) => c.type === 'board_relation')
+  const { data, error } = await supabase.from('board_items').select('item_id, name, values').eq('board_id', boardId).in('item_id', itemIds)
+  if (error) throw new Error(error.message)
+  const blocked = ((data ?? []) as StoredItem[])
+    .map((r) => ({ name: r.name, links: rel.filter((c) => (r.values?.[c.id]?.ids ?? []).length > 0).map((c) => c.title) }))
+    .filter((r) => r.links.length > 0)
+  if (!blocked.length) return
+  const what = blocked.map((r) => `${r.name} (linked to ${r.links.join(', ')})`).join('; ')
+  throw new Error(`${blocked.length === 1 ? 'This record is' : 'These records are'} linked to other boards and cannot be deleted: ${what}.`)
+}
+
 /** Deletes rows, as monday's "Delete" on selected items. The rows linked to
  *  them (a trip's "Transport Invoice", an invoice's "link to Transporter Type
  *  Details") drop the link; a trip with no invoice left is unticked. */
 export async function deleteItems(boardId: string, itemIds: string[]): Promise<void> {
   if (!itemIds.length) return
   const gone = new Set(itemIds)
+  // a linked record is not deleted
+  await refuseLinked(boardId, itemIds)
   await keepLinkedNumbers(boardId, itemIds)
   const { error } = await supabase.from('board_items').delete().eq('board_id', boardId).in('item_id', itemIds)
   if (error) throw new Error(error.message)

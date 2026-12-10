@@ -9,6 +9,7 @@ import { Loading } from './Loading'
 import { supabase } from '../lib/supabase'
 import { deleteItems, loadBoard } from '../lib/boards'
 import { BoardTabs } from './board/BoardTabs'
+import { Modal } from './Modal'
 import { CappedTableWrap } from './CappedTableWrap'
 import { GridPager, GridToolbar, usePaging, type FilterDef } from './GridKit'
 
@@ -70,6 +71,10 @@ export function MondayBoardPage({
   const [, setLoadedAt] = useState<Date | null>(null)
   const [tab, setTab] = useState(0)
   const [editing, setEditing] = useState<Item | null>(null)
+  /** Row Delete: the row being confirmed, and the message when it could not be deleted. */
+  const [confirmDel, setConfirmDel] = useState<Item | null>(null)
+  const [delBusy, setDelBusy] = useState(false)
+  const [delError, setDelError] = useState<{ name: string; message: string } | null>(null)
 
   const enrichRef = useRef(enrich)
   enrichRef.current = enrich
@@ -137,12 +142,16 @@ export function MondayBoardPage({
 
   async function removeOne(it: Item) {
     if (!data) return
-    if (!window.confirm(`Delete ${it.name}? This cannot be undone.`)) return
+    setDelBusy(true)
     try {
       await deleteItems((data as BoardData & { boardId: string }).boardId, [it.id])
+      setConfirmDel(null)
       await load()
     } catch (e) {
-      window.alert(e instanceof Error ? `Could not delete: ${e.message}` : 'Could not delete.')
+      setConfirmDel(null)
+      setDelError({ name: it.name, message: e instanceof Error ? e.message : 'Could not delete.' })
+    } finally {
+      setDelBusy(false)
     }
   }
 
@@ -215,10 +224,63 @@ export function MondayBoardPage({
             onSelect={setSelected}
             actions={
               editForm && canDelete
-                ? (it) => <RowActions name={it.name} onEdit={() => setEditing(it)} onDelete={() => void removeOne(it)} />
+                ? (it) => <RowActions name={it.name} onEdit={() => setEditing(it)} onDelete={() => setConfirmDel(it)} />
                 : undefined
             }
           />
+          {confirmDel && (
+            <Modal
+              title={`Delete ${confirmDel.name}?`}
+              size="sm"
+              portal
+              onClose={() => !delBusy && setConfirmDel(null)}
+              footer={
+                <>
+                  <button className="btn" type="button" onClick={() => setConfirmDel(null)} disabled={delBusy}>Cancel</button>
+                  <button className="btn tp-cx-btn" type="button" onClick={() => void removeOne(confirmDel)} disabled={delBusy}>
+                    {delBusy ? 'Deleting…' : 'Delete'}
+                  </button>
+                </>
+              }
+            >
+              <div className="mb-del-card">
+                <span className="mb-del-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
+                </span>
+                <div>
+                  <strong>{title} · {confirmDel.name}</strong>
+                  <p>This record will be removed permanently. This cannot be undone.</p>
+                </div>
+              </div>
+            </Modal>
+          )}
+          {delError && (
+            <Modal
+              title={`${delError.name} cannot be deleted`}
+              size="sm"
+              portal
+              onClose={() => setDelError(null)}
+              footer={<button className="btn primary" type="button" onClick={() => setDelError(null)}>OK</button>}
+            >
+              {(() => {
+                const links = /\(linked to ([^)]+)\)/.exec(delError.message)?.[1]?.split(', ').filter(Boolean) ?? []
+                return links.length ? (
+                  <>
+                    <div className="tp-cx-warn" role="note">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.01" /></svg>
+                      <span>This record is linked to other boards, so it cannot be deleted. Remove its links first if it really has to go.</span>
+                    </div>
+                    <p className="mb-del-label">Linked to</p>
+                    <ul className="mb-del-links">
+                      {links.map((l) => <li key={l}>{l}</li>)}
+                    </ul>
+                  </>
+                ) : (
+                  <div className="alert"><span>{delError.message}</span></div>
+                )
+              })()}
+            </Modal>
+          )}
           {editing && editForm?.(editing, data, () => setEditing(null), () => {
             setEditing(null)
             void load()
