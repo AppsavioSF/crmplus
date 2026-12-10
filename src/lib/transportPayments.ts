@@ -202,6 +202,10 @@ export interface NewPayment {
   doc_no?: string
   bank?: string
   cheque_date?: string
+  /** RTGS / NEFT: the day the transfer was made */
+  transfer_date?: string
+  /** UPI: the payer's UPI ID */
+  upi_id?: string
   remarks?: string
   allocations: { invoice: string; amount: number }[]
 }

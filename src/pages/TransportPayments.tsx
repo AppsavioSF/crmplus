@@ -347,6 +347,8 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
   const [docNo, setDocNo] = useState('')
   const [bank, setBank] = useState('')
   const [chequeDate, setChequeDate] = useState('')
+  const [transferDate, setTransferDate] = useState('')
+  const [upiId, setUpiId] = useState('')
   const [remarks, setRemarks] = useState('')
   const [apply, setApply] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -403,8 +405,10 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
         mode,
         amount: amt,
         doc_no: docNo,
-        bank: mode === 'Cheque' ? bank : '',
+        bank: mode === 'Cheque' || mode === 'RTGS' || mode === 'NEFT' ? bank : '',
         cheque_date: mode === 'Cheque' ? chequeDate : '',
+        transfer_date: mode === 'RTGS' || mode === 'NEFT' ? transferDate : '',
+        upi_id: mode === 'UPI' ? upiId : '',
         remarks,
         allocations: open.map((d) => ({ invoice: d.id, amount: parseFloat(apply[d.id] ?? '') || 0 })).filter((a) => a.amount > 0),
       })
@@ -473,7 +477,7 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
                 </select>
               </div>
               {mode && (
-                <div className={mode === 'Cheque' ? 'tp-mode-fields three' : 'tp-mode-fields'}>
+                <div className={mode === 'Cheque' || mode === 'RTGS' || mode === 'NEFT' ? 'tp-mode-fields three' : 'tp-mode-fields'}>
                   <div className="field ttd-field">
                     <label htmlFor="tp-doc">{docLabel}</label>
                     <input id="tp-doc" placeholder={`Enter ${docLabel}`} value={docNo} onChange={(e) => setDocNo(e.target.value)} />
@@ -489,6 +493,24 @@ function PaymentForm({ data, onClose, onSaved }: { data: Loaded; onClose: () => 
                         <input id="tp-cdate" type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
                       </div>
                     </>
+                  )}
+                  {(mode === 'RTGS' || mode === 'NEFT') && (
+                    <>
+                      <div className="field ttd-field">
+                        <label htmlFor="tp-tbank">Bank</label>
+                        <input id="tp-tbank" placeholder="Enter Bank" value={bank} onChange={(e) => setBank(e.target.value)} />
+                      </div>
+                      <div className="field ttd-field">
+                        <label htmlFor="tp-tdate">Transfer Date</label>
+                        <input id="tp-tdate" type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
+                      </div>
+                    </>
+                  )}
+                  {mode === 'UPI' && (
+                    <div className="field ttd-field">
+                      <label htmlFor="tp-upi">UPI ID</label>
+                      <input id="tp-upi" placeholder="e.g. name@okhdfcbank" value={upiId} onChange={(e) => setUpiId(e.target.value)} />
+                    </div>
                   )}
                 </div>
               )}

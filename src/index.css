@@ -1974,7 +1974,6 @@ tr.tp-st-opening td, tr.tp-st-total td { background: var(--surface-2); }
 .tp-cx-btn:hover:not(:disabled) { filter: brightness(1.08); }
 .tp-cx-btn:disabled { opacity: .55; cursor: not-allowed; }
 /* Transport Payments: Filter to the right of + New payment */
-.tp-pay-card .gk-controls .gk-filter { order: 2; }
 
 /* Transporter Type Details / Transport Invoice filter panel: equal-sized fields in a tidy grid */
 .ttd-page .gk-panel { padding: 18px 24px 20px; }
